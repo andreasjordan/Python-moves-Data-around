@@ -806,10 +806,16 @@ range** — where exactly thin mode gives up is not established, the 4000 bounda
 for a `VARCHAR2` bind, and 190 of the 258 GeoJSON features are over it. The point of writing this down is
 that a check built around `ORA-01461` at 4001 characters would find nothing and read as green.
 
-**Caution when reproducing this:** the obvious probe, `SDO_UTIL.TO_WKTGEOMETRY(...)`, is
-**non-deterministic** — see *Except on Oracle, where the round trip is not symmetrical*. The same 25556
-character value passed on one run and answered `ORA-13199` on the next, which looks exactly like a bind
-failure and is not one. Use a non-spatial expression such as `LENGTH(:big)` to measure the bind.
+**Measured again on Oracle 26ai, with more lengths** (2026-12-05, oracledb 4.0.2, into `LENGTH(:big)`):
+unguarded it is OK up to **32767** characters and answers `ORA-01460` from **32768**; guarded it is OK
+at every length up to 1276416. So the range has an edge on this release, and the advice does not change
+— the guard stays at 4000.
+
+**Caution, from the time the lab ran Express Edition 21c:** the obvious probe,
+`SDO_UTIL.TO_WKTGEOMETRY(...)`, was **non-deterministic** there — see *The Oracle round trip that was
+not symmetrical, until the image changed*. The same 25556 character value passed on one run and answered
+`ORA-13199` on the next, which looked exactly like a bind failure and was not one. A non-spatial
+expression such as `LENGTH(:big)` measures the bind and nothing else, on any release.
 
 ### json.dumps needs separators, or Indonesia does not fit
 
@@ -830,6 +836,9 @@ ORA-06512: at "MDSYS.SDO_UTIL", line 7474
 
 PostGIS accepts the spaced form for all 258, so the failure is Oracle's alone and shows up in exactly
 one country. Canada is the largest geometry in the file at 1.5 MB and is *not* the one that breaks.
+
+**Oracle 26ai did not change this.** Measured on 2026-12-05 by leaving the argument out again: 257 of
+258 land, and Indonesia fails with the same `ORA-40441`, now raised at line 9903 of `MDSYS.SDO_UTIL`.
 
 **Decision:** keep `separators=(",", ":")`. It is not cosmetic and it is not a style choice, and
 `verify/03_geodata.py` carries the same comment so that the next person to tidy it up finds the reason
@@ -858,45 +867,85 @@ three, in both directions.
 "cannot represent it" and "hands you something unusable" are different failures, and only one of them
 tells you so.
 
-### Except on Oracle, where the round trip is not symmetrical
+### The Oracle round trip that was not symmetrical, until the image changed
 
-**The sibling:** puts one line in `03_geodata.ps1` with a comment — `SDO_UTIL.TO_WKTGEOMETRY` fails
+**The sibling:** had one line in `03_geodata.ps1` with a comment — `SDO_UTIL.TO_WKTGEOMETRY` fails
 with `ORA-13199: wk buffer merge failure` — and a link to a Stack Overflow question about it.
 
-**Python:** the same, and looking closer makes it worse rather than better. It is not that the call
-fails; it is that it fails for *some* rows, and one failing row takes the whole statement with it.
+**Python:** the same, and looking closer made it worse rather than better. It was not that the call
+failed; it failed for *some* rows, a different set in every session, and one failing row took the whole
+statement with it. The notebook ended in a dead end with four rejected explanations written out, and
+`verify/03_geodata` printed a failure count on both sides that nobody could assert.
 
-**Evidence:**
+**What it was, as far as it can be seen from outside:** a defect in the native WKT and WKB writer of
+Oracle Express Edition 21.3.0.0.0, in the step that merges its work buffers. Measured on 2026-12-05 over
+one import that was kept, so every row of the table is about the same stored rows — and the two releases
+store the same geometry, 258 of 258 by a fingerprint of their ordinates:
 
-| | |
-| --- | --- |
-| `SELECT … TO_WKTGEOMETRY(geometry) FROM countries` | fails, `ORA-13199` |
-| the same, row by row | most convert, a fifth to a quarter fail |
-| `FETCH FIRST 3 ROWS ONLY` | *succeeds*, because those three happen to be convertible |
-| the GPX table, rectified on the way in | **35 of 49 convert, 14 fail** |
+| | Express Edition 21.3 | 26ai Free 23.26.4 |
+| --- | --- | --- |
+| one session, five passes over the 258 rows | 53, 72, 73, 72, 73 failures | 0 in every pass |
+| a fresh session per pass, through `Invoke-OraQuery` | 73, 42, 64, 64, 42, 64, 64, 73 | 0 in 8 passes |
+| inside the database, one PL/SQL block per session | 8 to 71 in 30 sessions, twelve different sets of rows | 0 in 30 sessions |
+| through python-oracledb | 31 to 77 in 24 passes | 0 in 8 passes |
+| `Get_WKT`, `TO_WKBGEOMETRY`, `Get_WKB` | fail the same way, 12 to 65 a pass | 0 |
+| `TO_GEOJSON`, `TO_GMLGEOMETRY`, `TO_KMLGEOMETRY` | never failed | not run |
+| the 19 Berlin tracks, 684 calls | 56 failed | 0 |
+| generated line strings of 600 and 1000 points, 480 calls | 175 failed | 0 |
+| rows whose WKT is shorter than 8305 characters | never failed, in any run | nothing fails at any length |
+| Togo, thirty times in a row, in 8 sessions | 30 of 30 in seven; in the eighth, 1 and then 29 failures | 240 of 240 |
+| process memory of one session for one pass | 288 to 1835 MB | 27 to 29 MB |
+| `SDO_UTIL.TO_WKTGEOMETRY_J`, in the same package | 258 of 258 in every pass, byte-identical | 258 of 258 |
 
-**Four explanations checked, none of them right:**
+**The step has a name, and it is Oracle's.** One run pushed the Express Edition instance over
+`PGA_AGGREGATE_LIMIT`. The incident trace shows `SDO_UTIL.TO_WKTGEOMETRY_INT` line 857 — the line in
+every `ORA-13199` stack — calling the C function `mdtbufMerge`, in a process holding 1926 MB.
 
-- **Not size.** Canada is the largest geometry in the file, 1.5 MB of JSON, and it converts.
-- **Not validity.** `SDO_GEOM.VALIDATE_GEOMETRY_WITH_CONTEXT` returns the same
-  `13367 [Element <1>] [Ring <1>]` for rows that convert and rows that do not.
+**Explanations checked on Express Edition, none of them right:**
+
+- **Not size alone.** Nothing under 8305 characters failed, but above that the largest rows were not
+  the likeliest to fail, and Canada converted in about half of the sessions.
+- **Not validity.** `SDO_GEOM.VALIDATE_GEOMETRY_WITH_CONTEXT` returned the same
+  `13367 [Element <1>] [Ring <1>]` for rows that converted and rows that did not.
 - **Not a missing `RECTIFY_GEOMETRY`.** Rectifying on the way out rescued 10 of 57 in one run. And the
-  GPX geometries *are* rectified on the way in, and 14 of 49 still failed.
-- **Not deterministic, and this is the finding.** Runs over identical data gave **59, 57, 49 and 49**
-  failures — and the membership moves as well: Oman and Uzbekistan converted in one run and failed in
-  another. It is the same stored geometry getting a different answer from one call to the next.
+  GPX geometries *were* rectified on the way in, and still failed.
+- **Not the import.** Two imports of the same file stored identical geometries.
+- **Not the driver.** .NET, python-oracledb and pure PL/SQL all showed it.
+- **Not memory pressure.** 887 failures happened while the container never touched its 3 GB limit, and
+  a single failing call used 4 to 12 MB.
+- **Not `spatial_vector_acceleration`.** 26 to 52 failures a pass with it on, and the same with it off.
+- **Not the countries file.** Line strings generated inside the database failed too.
+- **Not random per call.** Identical calls repeated their result until the session converted something
+  else; a single Canada conversion turned 29 failures in a row into successes. The outcome followed what
+  the database session had done before, not the geometry.
 
-**Consequence for the notebook:** no number can be written into the narration as a fact, because the
-cell above it will disagree on the next run. The markdown says "around a fifth" and lists counts
-observed, rather than claiming one.
+**Not established, and no longer worth establishing:** what the merge step read wrongly, and which
+session states set it off. Oracle bug 33561708 is named in a comment on the Stack Overflow question and
+was not verified.
 
-**Decision:** leave it in the notebook as a dead end, with the investigation written out. The
-`BERLIN_TOURS` cell reads a `COUNT(*)` rather than WKT, because a `FETCH FIRST 3 ROWS ONLY` there is a
-coin flip and a demo cell should not be one.
+**The text did not change, only whether it arrives.** For 255 of the 258 countries the WKT from 26ai
+is byte-identical to what `TO_WKTGEOMETRY_J` returned on Express Edition. Brazil, the United Kingdom
+and Ecuador differ in one number each, and only in how it is written: `0.000092` from 26ai where the
+Java variant writes `9.2E-5`.
 
-**The real consequence:** on SQL Server and PostgreSQL, WKT goes in and comes back out. On Oracle it
-goes in reliably and does not always come back. That asymmetry is a property of Oracle Spatial, not of
-the port.
+**Decision:** move the lab to 26ai — see *Oracle 26ai Free instead of Express Edition 21c* — and take
+the dead end out of both demos. The notebook reads the 258 countries back in one cell, as the sibling
+does in one line, and `verify/03_geodata` asserts it on both sides: 258 of 258, and all 1096944 numbers
+in them equal to the numbers that were sent. The `BERLIN_TOURS` cell still reads a `COUNT(*)`; the
+reason it was written that way is gone, and a count is enough there.
+
+**What went with it, knowingly:** the dead end made a point that had nothing to do with Oracle — that
+a demo which shows only the parts that worked teaches the wrong lesson about how this kind of work goes.
+The notebook no longer makes it. This entry is where it went.
+
+**Rejected:** staying on Express Edition and calling `SDO_UTIL.TO_WKTGEOMETRY_J` instead. It is in the
+package specification and it converted every row every time, but it is undocumented, it takes 45
+seconds for the 258 countries where the native call takes 9, and it is not what anyone who looks the
+function up would write.
+
+**The real consequence:** on all three systems, WKT goes in and comes back out. For as long as Oracle
+did not, that was a defect of one release — not a property of Oracle Spatial, not of the data, and not
+of the port.
 
 ## PhotoService
 
@@ -1369,7 +1418,8 @@ from nuget.org into `lib/` on first use. The DLLs are gitignored and must never 
 **Measured, and the expectation held.** `oracledb` runs in **thin mode** by default and speaks the
 Oracle network protocol itself. It connected to `127.0.0.1/XEPDB1` and reported
 `Oracle Database 21c Express Edition Release 21.0.0.0.0` with **no Oracle Instant Client installed
-anywhere**, on Windows or in WSL2.
+anywhere**, on Windows or in WSL2. Since the lab moved to Oracle 26ai it connects to
+`127.0.0.1/FREEPDB1` the same way, and `verify/` passes from Windows with nothing else installed.
 
 **Decision:** `pip install oracledb` and nothing else. This is the larger simplification of the two:
 `Import-PgLibrary` replaces a DLL download with a pip install, but `Import-OraLibrary` also implies a
@@ -1506,6 +1556,52 @@ wait is silent until it gives up, and then it names the port rather than the dat
 **Recorded here although it is not a Python difference at all:** it is the one place where the *shape*
 of this repository — WSL2 for the infrastructure, Windows for the demos — produces a failure the
 sibling produces identically, and the error names Oracle while meaning the network.
+
+### Oracle 26ai Free instead of Express Edition 21c
+
+**What it was:** both repositories ran `container-registry.oracle.com/database/express:21.3.0-xe`, a
+release of August 2021 with no patch applied to it.
+
+**Why it moved:** the Geodata scenario — see *The Oracle round trip that was not symmetrical, until
+the image changed* — and what that investigation found on the way: one session converting the 258
+countries to WKT used up to 1835 MB of process memory, in a container limited to 3 GB.
+
+**Decision:** `container-registry.oracle.com/database/free:23.26.4.0` in both repositories, since
+2026-12-05. The service name is `FREEPDB1` where it was `XEPDB1`, and nothing else about a connection
+changes.
+
+**Measured, in the layout the lab already had** — the volume at `/opt/oracle`, the same environment,
+the same 3 GB limit, and the same two init scripts with only the service name changed:
+
+| | |
+| --- | --- |
+| both init scripts on the first start | no `ORA-` line, and `stackexchange` gets its 18 tables |
+| container start to `DATABASE IS READY TO USE!` | 70 s in the sibling's stack, 75 s in this one |
+| the whole of `04_docker_compose.sh`, on the run that created the volume | 148 s there, 129 s here |
+| the image | 6.72 GB, where Express Edition was 15.2 GB |
+| `verify/` in both repositories | every fact passes, with no change to `lib/` on either side |
+
+**The volume is called `oracle26ai`, and the name is load-bearing.** It is mounted at `/opt/oracle`,
+which holds the software of the release next to the database — 3.5 GB of the 8.5 — and docker fills a
+named volume from the image only while it is empty. Under the old name, a machine that already had the
+lab would have started the 26ai image on a volume full of Express Edition. The new name gives every
+machine a fresh volume and leaves the old one alone: about 11 GB that `README.md` says how to remove.
+The next image gets a new name for the same reason.
+
+**The tag is pinned**, like every other image in the compose file. `latest` named the same image on
+the day of the move — the two digests are equal — and will not for long.
+
+**What it made simpler:** `DROP TABLE IF EXISTS` exists from release 23 on. The two places in
+`verify/` that asked `user_tables` first, or swallowed the exception in PL/SQL, are one statement now,
+here and in the sibling.
+
+**What it did not change**, each measured rather than assumed: Indonesia still needs
+`separators=(",", ":")`, and a long bind parameter still needs its `CLOB` declaration — both entries
+above carry the new numbers.
+
+**Rejected:** mounting only `/opt/oracle/oradata`, which is the layout the image documents and would
+make the volume independent of the release. It is a second change on top of the first, and the layout
+the lab had is the one that was measured.
 
 ---
 

@@ -13,6 +13,7 @@ machine: `measure/copy_text_or_binary.py` here and `measure/copy_text_or_binary.
 
 Everything here was measured on 2026-12-05 against the containers of the two repositories
 (`postgis/postgis:18-3.6`), with psycopg 3.3.4 on Python 3.14.6 and Npgsql 10.0.3 on PowerShell 7.7.0.
+The rows from Oracle came out of Express Edition 21c, which the lab ran until later that day.
 The numbers are indicative, not benchmarks.
 
 ## The short version

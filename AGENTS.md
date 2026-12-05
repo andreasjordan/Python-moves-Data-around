@@ -39,9 +39,9 @@ list of bonus sections, each for a stated reason — see "What is not ported".
 | --- | --- |
 | `demo/01_timesheets.ipynb` | Excel in, SQL Server, and an Excel report with two charts back out. |
 | `demo/02_stackexchange.ipynb` | The XML files into SQL Server, PostgreSQL and Oracle, streaming table to table, and a MongoDB bonus section at the end. Complete apart from the sibling's Azure SQL bonus. |
-| `demo/03_geodata.ipynb` | GPX and GeoJSON into SQL Server, PostgreSQL/PostGIS and Oracle Spatial, through WKT. Complete apart from the Mauttabelle bonus. **The `ORA-13199` counts near the end are not reproducible** — re-running prints different numbers, so the narration deliberately names no single count. |
+| `demo/03_geodata.ipynb` | GPX and GeoJSON into SQL Server, PostgreSQL/PostGIS and Oracle Spatial, through WKT. Complete apart from the Mauttabelle bonus. It ended in a dead end for as long as the lab ran Oracle Express Edition 21c, whose `SDO_UTIL.TO_WKTGEOMETRY` failed for a different subset of the rows on every run; on 26ai the read-back is one cell that works, and `DIFFERENCES.md` keeps the story. |
 | `demo/04_photoservice.ipynb` | JPEGs into PostgreSQL `bytea` and on into SQL Server `VARBINARY(MAX)`, then incremental transfers against the running application, transactions, and CDC. **The order counts are not reproducible** — the application keeps writing. |
-| `demo/05_projectstatus.ipynb` | One Excel form into SQL Server, where four of the eight rows are rejected for four different reasons. **Reproducible**, unlike the other five — the sample data is fixed, so the narration quotes its counts. |
+| `demo/05_projectstatus.ipynb` | One Excel form into SQL Server, where four of the eight rows are rejected for four different reasons. **Reproducible**, unlike 04 and 06 — the sample data is fixed, so the narration quotes its counts. |
 | `demo/06_eventstreaming.ipynb` | The outbox table, then the same events on a Kafka topic, offsets, and a replay that rebuilds the target from the log alone. **The counts are not reproducible** — the shop keeps producing. It no longer grows *across* runs: the application empties the topic when it starts. **Needs the application to have been running for about two minutes**, and the notebook says so at the top: before then the topic holds nothing but `Added customer` and every count is zero. A run inside that window looks broken and is not. |
 | `lib/` | Thirty-three functions, and **every cell the sibling fills is now filled**. The grid in `lib/README.md` says which cells stay empty because they make no sense for that provider. Nine of the thirty-three — `read_*_query`, `export_*_table`, `get_*_table_information` — have no caller in `demo/`, and neither do their counterparts in the sibling; they exist so the two libraries can be shown side by side without a hole in one. |
 | The charts in `Report.xlsx` | **Open, and parked on purpose.** The pie and bar chart that the last cells of `demo/01_timesheets.ipynb` create are correct but do not look good enough yet. Do not polish them as a side effect of another task — see below. |
@@ -53,7 +53,8 @@ list of bonus sections, each for a stated reason — see "What is not ported".
 | `/etc/localtime` is mounted read only | `created_at` and `updated_at` are naive local timestamps, and this image's `/etc/localtime` points at UTC, so without the mount the shop stores times two hours behind the wall clock. The sibling mounts the same file for the same reason — the two applications have to agree on what the column means. |
 | `docker/` Redpanda | The `redpanda` service serves the Kafka API on `19092` from Windows and `redpanda:9092` on the compose network — it advertises both, and getting that wrong is the classic Kafka-in-Docker trap. `redpanda-console` is on `8080`, there for the same reason pgAdmin is. |
 | `05_sample_data_setup.py` | Timesheets, the StackExchange download, the Geodata downloads and the ProjectStatus Excel. PhotoService needs no block — its photos are committed. |
-| Oracle's first start | **About two minutes, not fifteen.** The image ships a prebuilt XE and starts it; there is no database-creation phase. The 15 minutes in `wait_for` is a timeout margin, not a measurement. Do not repeat a duration you have not measured. |
+| Oracle is 26ai Free | `container-registry.oracle.com/database/free:23.26.4.0`, moved from Express Edition 21c on 2026-12-05, and the service name is `FREEPDB1`. **The compose volume is called `oracle26ai` on purpose.** It is mounted at `/opt/oracle`, which holds the software of the release next to the database, and docker fills a named volume from the image only while it is empty — so a volume belongs to one release, and the next image gets a new name too. A machine that had the lab before still has a `…_oracle` volume from Express Edition, about 11 GB that nothing uses. `DIFFERENCES.md` has the decision and what was measured. |
+| Oracle's first start | **About two minutes, not fifteen.** The image ships a prebuilt database and expands it; there is no database-creation phase. Measured on 26ai: 75 seconds from the start of the container to `DATABASE IS READY TO USE!`, and 129 seconds for the whole of `04_docker_compose.sh` on the run that created the volume. The 15 minutes in `wait_for` is a timeout margin, not a measurement. Do not repeat a duration you have not measured. |
 
 Do not "discover" these as new findings and do not fix them as a side effect of an unrelated task.
 
@@ -674,7 +675,8 @@ that column happens to end in `.000`. Only comparing `LastAccessDate` per row ag
 it.
 
 **And do not trust a passing check that could have got lucky.** `FETCH FIRST 3 ROWS ONLY` reported the
-Oracle geometry read-back as working; over the whole table it fails for a fifth of the rows.
+Oracle geometry read-back as working; over the whole table it failed for a fifth of the rows, on the
+Express Edition image the lab used then.
 
 **Watch for a confound in your own script.** One round of measurements "proved" that
 `oracledb.defaults.fetch_lobs = False` had no effect. It had reused the SQL text of the previous query,
@@ -700,8 +702,8 @@ python verify/invoke_verify.py --only 06  # one scenario
 python verify/invoke_verify.py --only lib # the ten functions no scenario reaches, seconds
 ```
 
-`verify/README.md` says what each script covers, what it changes, and why two numbers are printed
-rather than asserted. It is **not** a test suite: no pytest, no CI, no fixtures, and `01_setup.ps1`
+`verify/README.md` says what each script covers, what it changes, and why the transfer timings are
+printed rather than asserted. It is **not** a test suite: no pytest, no CI, no fixtures, and `01_setup.ps1`
 does not call it. Six scripts are the six scenarios; `lib_grid.py` is deliberately unnumbered because it
 is not one, and covers the ten `lib/` functions no scenario reaches. The sibling has the same folder with
 the same six scenarios and a `lib_grid.ps1` of its own. A throwaway check takes its bugs with it, which
@@ -718,7 +720,7 @@ shipped functions and agreed on every one:
 | StackExchange import | 0 of 12220 differ on either timestamp column, on SQL Server, PostgreSQL and Oracle, **with no tolerance** |
 | Timesheets | **94** rows from the three `Department*.xlsx`, 3 departments, 4 people — the same 94 as the sibling, although `-DataOnly` there and `dropna` here keep different intermediate counts |
 | `countries.geojson` | 14643643 bytes, **258** features; PostGIS converts 258/258 with 0 invalid |
-| Oracle `TO_WKTGEOMETRY` | non-deterministic on purpose — seen at 26, 31, 39, 40, 42, 62 and 64 failures over the same 258 rows. **Do not "fix" this or write down a mechanism**; `DIFFERENCES.md` has four rejected explanations. `verify/03_geodata.py` prints the count and deliberately does not assert it |
+| Oracle `TO_WKTGEOMETRY` | **258 of 258** come back as WKT, and all **1096944** numbers in them equal the numbers that were sent. On Express Edition 21c the same call failed with `ORA-13199` for 8 to 77 of the rows, a different set in every session; `DIFFERENCES.md` has that investigation. If a failure count ever shows up again, ask first which image is running |
 | ProjectStatus | 9 rows after `dropna`, **8** after the `NEW PROJECTS:` heading is skipped, 4 rejected for 4 distinct reasons (`Late july 2026` in a `DATETIME2`, a 79-character `Status` against a `VARCHAR(50)`, `DarkRed` against the `Color` CHECK constraint, and `unknown` in an `INT`), 5 land after the colour retry, 3 handed back |
 | PhotoService photos | **24** images, **43.5 MB** — and check they are not `None` first, because the `photo` rows exist with a `NULL` image until scenario 4's first section loads them |
 

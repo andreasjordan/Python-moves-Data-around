@@ -173,7 +173,7 @@ because `cursor.description` reports the names as SQL Server stores them.
 
 Returns an open `oracledb.Connection`, or `None` on failure. **There is no `database` parameter**,
 because `Connect-OraInstance` has none either — for Oracle the service name is part of the instance,
-so this is called with `127.0.0.1/XEPDB1`. `as_sysdba` is the port of `-AsSysdba`; no demo uses it.
+so this is called with `127.0.0.1/FREEPDB1`. `as_sysdba` is the port of `-AsSysdba`; no demo uses it.
 
 `oracledb` runs in **thin mode**, which speaks the Oracle network protocol itself, so no Oracle
 Instant Client is installed anywhere in this repository. That is a bigger simplification than the

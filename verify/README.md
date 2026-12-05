@@ -50,7 +50,7 @@ exits. `--report-path` writes with `buffering=1`, which matters when a run is wa
 | --- | --- | --- |
 | `01_timesheets.py` | 94 rows from three `Department*.xlsx`, 3 departments, 4 people | Seconds. SQL Server only. |
 | `02_stackexchange.py` | `Users.xml` 12220 rows, 12179 with real milliseconds, 0 of 12220 differing on either timestamp column on all three providers with no tolerance | Half a minute. Also covers `column_map` through Badges. |
-| `03_geodata.py` | `countries.geojson` 14643643 bytes / 258 features, PostGIS 258/258 with 0 invalid | About a minute. The Oracle read-back is reported, **not** asserted — see below. |
+| `03_geodata.py` | `countries.geojson` 14643643 bytes / 258 features, PostGIS 258/258 with 0 invalid, Oracle 258/258 back as WKT with every coordinate equal to what was sent | About a minute. |
 | `04_photoservice.py` | 24 images, 43.5 MB, byte-identical by MD5 and length; the transfer's first pass carrying the backlog | Needs the shop running. |
 | `05_projectstatus.py` | 9 rows → 8 after the heading → 4 rejected for 4 named reasons → 5 land after the colour retry → 3 handed back | Seconds. The only fully deterministic scenario. |
 | `06_eventstreaming.py` | The five `kfk` functions, `auto.offset.reset` three ways, one application generation on the topic, whole-millisecond timestamps, and the replay compared to PostgreSQL column by column | **Stops and starts the shop** — see below. |
@@ -93,14 +93,15 @@ query text comes back with three key spellings. PowerShell hides this because it
 case-insensitive, and a Python dict does not. `02_stackexchange.py` has a `lower_keys` helper for
 exactly this.
 
-**Do not assert a number nobody measured.** Two cases in particular:
+**Do not assert a number nobody measured.** One case in particular:
 
-- **Oracle's `SDO_UTIL.TO_WKTGEOMETRY` is non-deterministic on purpose.** It fails for a varying
-  subset of the same 258 rows — seen at 26, 31, 39, 40, 42, 62 and 64, and two consecutive runs have
-  given 26 and 64. `DIFFERENCES.md` lists four rejected explanations. `03_geodata.py` prints the count
-  and asserts only that the failure is not total.
 - **The PhotoService transfer timings depend on how long the shop has been running.** `04` asserts the
   shape and prints the milliseconds.
+
+**A printed number can become a fact.** For as long as the lab ran Oracle Express Edition 21c,
+`03_geodata.py` printed how many of the 258 rows `SDO_UTIL.TO_WKTGEOMETRY` failed for — a different
+subset in every session — and asserted only that the failure was not total. On Oracle 26ai none fail,
+so the read-back is asserted now, down to every coordinate. `DIFFERENCES.md` has the numbers of both.
 
 ## What they change
 
