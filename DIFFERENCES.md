@@ -227,6 +227,91 @@ as text and SQL Server parses that itself, where `ConvertFrom-Json` hands the si
 sake of symmetry — the rule that a guard clause in the sibling is a finding here does not apply to a
 guard against something this driver does not do.
 
+### Three lines the sibling needs for Oracle, and this side does not
+
+**The sibling:** ODP.NET disposes a data reader that nobody disposed from the thread of the garbage
+collector, whenever that runs. A large CLOB that the same connection is reading at that moment
+arrives with the right length and the wrong content: later parts of the text stand where earlier ones
+belong. Nothing fails. And the driver leaves such a reader behind by itself, in two places:
+
+- **`OracleBulkCopy`, whenever it has no column mappings.** One per bulk copy, whether it is handed a
+  `DataTable`, its rows, its reader or an `OracleDataReader`. With mappings: none.
+- **`OracleDataAdapter`, when a query fails on a row that carries a CLOB or BLOB.** Not when the query
+  succeeds, not without a LOB in the row, and not when it fails before the first row.
+
+So `Write-OraTable` and `Import-OraTable` map every column by name, although the `DataTable` they
+hand over has the columns of the target already, and `Invoke-OraQuery` calls the garbage collector in
+its `catch` block and waits for it.
+
+**Evidence** — Oracle.ManagedDataAccess 23.26.300 against Oracle 26ai, on 2026-12-05. It began as a
+CLOB that came back wrong after a query had failed, on Express Edition as well as on 26ai. One
+connection, one failure per round, then three reads of generated texts of 90,000, 450,000 and
+1,350,000 characters, 30 rounds where the table does not say 12:
+
+| The failing query went through | Rounds with a wrong read |
+| --- | --- |
+| `Invoke-OraQuery`, CLOB in the row | 6, 8 and 11 of 30 |
+| `Invoke-OraQuery`, `1/0` and no LOB | 0 of 12 |
+| a data reader by hand that is disposed | 0 of 30 |
+| the same reader, not disposed | 15 and 17 of 30 |
+| a reader left open after a query that **succeeded** | 14 and 15 of 30 |
+| `Invoke-OraQuery`, on another connection than the reads | 0 of 30 |
+| `Invoke-OraQuery`, and a forced collection before the reads | 0 of 30 |
+
+The text of 90,000 characters never came back wrong. The driver's own trace says the rest:
+`OracleConfiguration.TraceLevel = 1` writes `OracleDataReader.Dispose()` on the calling thread after
+a query that worked, nothing after one that failed on a row with a CLOB, and later, on another thread,
+`OracleDataReader Destructor invoked by GC`. Counting that line per call is what found the bulk copy:
+`Import-OraTable` and `Write-OraTable -Data` left one reader each, on every call, and so did a failed
+`Invoke-OraQuery` with a LOB in the row. Nothing else in `lib/` left any.
+
+The sibling's `verify/lib_grid.ps1` reads a CLOB of 1,988,894 characters 60 times after a
+`Write-OraTable` or an `Import-OraTable`, and 60 times after a query that failed:
+
+| | Reads that differ |
+| --- | --- |
+| all three functions as they are now | 0 of 60 and 0 of 60 |
+| `Import-OraTable` without the mappings | 30 of 60, in both of two runs |
+| `Write-OraTable` without the mappings | 29 of 60, in both of two runs |
+| `Invoke-OraQuery` without the collection | 23 and 24 of 60 |
+
+**Tried in `Invoke-OraQuery` first, and not enough:** disposing the command and the data adapter (11
+to 17 of 30 rounds still wrong), `InitialLOBFetchSize = -1` so that the LOB travels with the row (8
+and 12 of 30), and the three newer drivers 23.26.301, 23.26.400 and 23.26.401 (11 to 16 of 30).
+
+**Rejected although it worked:** a data reader of our own in `Invoke-OraQuery`, disposed in a
+`finally`, with `DataSet.Load` in place of the data adapter (0 of 60 rounds wrong). `Load` is not
+`Fill`: for a `VARCHAR2(10) NOT NULL` it sets `AllowDBNull` to false and `MaxLength` to 10 on the
+column, where `Fill` leaves them at true and unlimited. So every query that works today would have
+gone down a different path to cure the ones that fail. The collection changes nothing for a query
+that succeeds, and costs about a tenth of a second for one that fails.
+
+**Python:** the same text of 1,988,894 characters through the shipped functions, python-oracledb
+4.0.2 in thin mode:
+
+| Read after | Reads that differ |
+| --- | --- |
+| a `write_ora_table` or an `import_ora_table` | 0 of 60 |
+| a query that failed in `invoke_ora_query`, with the CLOB in the row | 0 of 60 |
+| a cursor that nobody closed — one that failed, one with rows left | 0 of 60 |
+
+CPython frees an object when the last reference to it goes, on the thread that let go of it. There is
+no second thread that could meet a read half way.
+
+**Decision:** no code on this side, and no block in `lib_grid.py`. The entry is here so that the
+three lines are not ported for the sake of symmetry.
+
+**Not established:** what the late dispose does to the read. The evidence is that the two happen
+together and that the damage is gone when the reader is; a mechanism is not written down anywhere.
+
+**Why it matters:** the first explanation that fitted was "after a failed query", and the fix for it
+passed its own check. The check that was then written for the sibling failed on its first fact,
+before any query had failed in it, because a bulk load in the block before had left a reader behind
+as well. And a first version of that check
+would have hidden the bulk load again: the collection after each failed query cleared away what the
+bulk copy had left, at a moment when nothing was read. It counts the collections now, and says so
+when there were none.
+
 ### Loading into Oracle: two converters, not eight
 
 **The sibling:** `Import-OraTable` fills a `DataTable` typed from `GetSchemaTable()` and hands it to
