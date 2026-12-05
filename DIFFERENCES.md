@@ -243,6 +243,10 @@ So `Write-OraTable` and `Import-OraTable` map every column by name, although the
 hand over has the columns of the target already, and `Invoke-OraQuery` calls the garbage collector in
 its `catch` block and waits for it.
 
+The sibling keeps a page of its own for the defect, `ODP-NET-DEFECT.md`, written for somebody who
+knows the driver and not the repositories. It has a script that reproduces everything below with
+nothing but the driver, and the same result for driver 23.26.401.
+
 **Evidence** — Oracle.ManagedDataAccess 23.26.300 against Oracle 26ai, on 2026-12-05. It began as a
 CLOB that came back wrong after a query had failed, on Express Edition as well as on 26ai. One
 connection, one failure per round, then three reads of generated texts of 90,000, 450,000 and
