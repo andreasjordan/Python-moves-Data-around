@@ -718,7 +718,7 @@ shipped functions and agreed on every one:
 | StackExchange import | 0 of 12220 differ on either timestamp column, on SQL Server, PostgreSQL and Oracle, **with no tolerance** |
 | Timesheets | **94** rows from the three `Department*.xlsx`, 3 departments, 4 people — the same 94 as the sibling, although `-DataOnly` there and `dropna` here keep different intermediate counts |
 | `countries.geojson` | 14643643 bytes, **258** features; PostGIS converts 258/258 with 0 invalid |
-| Oracle `TO_WKTGEOMETRY` | non-deterministic on purpose — seen at 26, 31, 39, 40, 42 and 64 failures over the same 258 rows. **Do not "fix" this or write down a mechanism**; `DIFFERENCES.md` has four rejected explanations. `verify/03_geodata.py` prints the count and deliberately does not assert it |
+| Oracle `TO_WKTGEOMETRY` | non-deterministic on purpose — seen at 26, 31, 39, 40, 42, 62 and 64 failures over the same 258 rows. **Do not "fix" this or write down a mechanism**; `DIFFERENCES.md` has four rejected explanations. `verify/03_geodata.py` prints the count and deliberately does not assert it |
 | ProjectStatus | 9 rows after `dropna`, **8** after the `NEW PROJECTS:` heading is skipped, 4 rejected for 4 distinct reasons (`Late july 2026` in a `DATETIME2`, a 79-character `Status` against a `VARCHAR(50)`, `DarkRed` against the `Color` CHECK constraint, and `unknown` in an `INT`), 5 land after the colour retry, 3 handed back |
 | PhotoService photos | **24** images, **43.5 MB** — and check they are not `None` first, because the `photo` rows exist with a `NULL` image until scenario 4's first section loads them |
 

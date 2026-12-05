@@ -2,10 +2,10 @@
 features, and PostGIS converts 258 of 258 with 0 invalid.
 
 The Oracle read-back is DELIBERATELY NOT ASSERTED. SDO_UTIL.TO_WKTGEOMETRY fails with ORA-13199 for a
-varying subset of the same 258 rows - seen at 26, 31, 39, 40, 42 and 64 - and that non-determinism is
-documented in DIFFERENCES.md with four rejected explanations. This script prints the count and asserts
-only that the import worked and that the failure is not total. Do not turn the printed number into an
-expected value.
+varying subset of the same 258 rows - seen at 26, 31, 39, 40, 42, 62 and 64 - and that
+non-determinism is documented in DIFFERENCES.md with four rejected explanations. This script prints
+the count and asserts only that the import worked and that the failure is not total. Do not turn the
+printed number into an expected value.
 
 Needs SQL Server, PostgreSQL and Oracle running. Creates Verify_* tables and drops them again.
 
@@ -213,7 +213,7 @@ try:
             wkt_failures += 1
 
     line(f"      Oracle TO_WKTGEOMETRY: {wkt_ok} of 258 converted, {wkt_failures} failed with ORA-13199")
-    line("      That count is non-deterministic on purpose - seen at 26, 31, 39, 40, 42 and 64 over")
+    line("      That count is non-deterministic on purpose - seen at 26, 31, 39, 40, 42, 62 and 64 over")
     line("      the same 258 rows. Do not turn it into an expected value; see DIFFERENCES.md.")
 
     fact("Oracle converts at least some geometries back to WKT", wkt_ok > 0,

@@ -96,9 +96,9 @@ exactly this.
 **Do not assert a number nobody measured.** Two cases in particular:
 
 - **Oracle's `SDO_UTIL.TO_WKTGEOMETRY` is non-deterministic on purpose.** It fails for a varying
-  subset of the same 258 rows — seen at 26, 31, 39, 40, 42 and 64, and two consecutive runs have given
-  26 and 64. `DIFFERENCES.md` lists four rejected explanations. `03_geodata.py` prints the count and
-  asserts only that the failure is not total.
+  subset of the same 258 rows — seen at 26, 31, 39, 40, 42, 62 and 64, and two consecutive runs have
+  given 26 and 64. `DIFFERENCES.md` lists four rejected explanations. `03_geodata.py` prints the count
+  and asserts only that the failure is not total.
 - **The PhotoService transfer timings depend on how long the shop has been running.** `04` asserts the
   shape and prints the milliseconds.
 
