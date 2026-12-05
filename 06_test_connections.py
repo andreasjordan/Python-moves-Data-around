@@ -39,7 +39,7 @@ stackexchange = {
     "sql_password": "Passw0rd!",
     "sql_database": "StackExchange",
     # Oracle has no separate database: the service name is part of the instance
-    "ora_instance": "127.0.0.1/XEPDB1",
+    "ora_instance": "127.0.0.1/FREEPDB1",
     "ora_user": "stackexchange",
     "ora_password": "Passw0rd!",
     "pg_instance": "127.0.0.1",
@@ -102,7 +102,7 @@ geodata = {
     "sql_login": "Geodata",
     "sql_password": "Passw0rd!",
     "sql_database": "Geodata",
-    "ora_instance": "127.0.0.1/XEPDB1",
+    "ora_instance": "127.0.0.1/FREEPDB1",
     "ora_user": "geodata",
     "ora_password": "Passw0rd!",
     "pg_instance": "127.0.0.1",

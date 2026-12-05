@@ -89,7 +89,7 @@ sql_connection = connect_sql_instance(instance="127.0.0.1", database="StackExcha
 pg_connection = connect_pg_instance(instance="127.0.0.1", database="stackexchange",
                                     username="stackexchange", password="Passw0rd!",
                                     enable_exception=True)
-ora_connection = connect_ora_instance(instance="127.0.0.1/XEPDB1", username="stackexchange",
+ora_connection = connect_ora_instance(instance="127.0.0.1/FREEPDB1", username="stackexchange",
                                       password="Passw0rd!", enable_exception=True)
 
 providers = [

@@ -148,7 +148,7 @@ def compare(variants, connection, check):
 
 sql = connect_sql_instance(instance="127.0.0.1", database="StackExchange", username="StackExchange",
                            password="Passw0rd!", enable_exception=True)
-ora = connect_ora_instance(instance="127.0.0.1/XEPDB1", username="stackexchange", password="Passw0rd!",
+ora = connect_ora_instance(instance="127.0.0.1/FREEPDB1", username="stackexchange", password="Passw0rd!",
                            enable_exception=True)
 pg = connect_pg_instance(instance="127.0.0.1", database="stackexchange", username="stackexchange",
                          password="Passw0rd!", enable_exception=True)

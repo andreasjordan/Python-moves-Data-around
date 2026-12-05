@@ -25,7 +25,7 @@ def connect_ora_instance(
 
     # DIFFERENCE: there is no database parameter, and the sibling function has none either.
     # For Oracle the service name is part of the instance, so this is called with
-    # 127.0.0.1/XEPDB1 rather than with a separate database name.
+    # 127.0.0.1/FREEPDB1 rather than with a separate database name.
     connection_parameters = {
         "dsn": instance
     }
