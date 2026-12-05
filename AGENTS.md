@@ -397,7 +397,7 @@ and are imported.
 | `lib/` | The data access layer. One function per file. |
 | `verify/` | The known-good numbers as runnable scripts, one per scenario, plus the unnumbered `lib_grid.py` for the ten `lib/` functions no scenario reaches, `invoke_verify.py` and `verify_common.py`. Needs the containers up. **Not a test suite** — see `verify/README.md`. |
 | `DIFFERENCES.md` | Why the port looks the way it does, including the rejected alternatives. |
-| `SIBLING-FINDINGS.md` | The cross-repository work queue. Currently empty. |
+| `SIBLING-FINDINGS.md` | The cross-repository work queue. Nothing of its own is open; finding 25 in the sibling's file, the binary `COPY` decision, has a follow-up here. |
 
 ## The lib/ naming grid
 
@@ -452,7 +452,9 @@ def connect_sql_instance(
   `param()` with attributes; here it is a plain signature with defaults, and that comparison is easier
   to make when nothing else is in the way.
 - `snake_case` parameters, one per line, keyword arguments at the call site. Positional calls into
-  `lib/` are not used anywhere and should not start.
+  `lib/` are not used anywhere and should not start. **One exception:** the three
+  `get_*_table_information` functions hand the arguments their queries share over with
+  `**query_params`, because the sibling splats `@queryParams` in the same three places.
 - Parameter names are the sibling's, lower-cased: `-Instance` → `instance`, `-BatchSize` →
   `batch_size`, `-TruncateTable` → `truncate_table`.
 - **Every function ends its parameter list with `enable_exception=False`**, the port of
@@ -691,7 +693,7 @@ The table below exists as scripts. **Run those instead of writing new ones**, an
 than starting again in the scratchpad:
 
 ```
-python verify/invoke_verify.py            # everything, ten to fifteen minutes
+python verify/invoke_verify.py            # everything, about three minutes
 python verify/invoke_verify.py --only 06  # one scenario
 python verify/invoke_verify.py --only lib # the ten functions no scenario reaches, seconds
 ```
@@ -700,8 +702,8 @@ python verify/invoke_verify.py --only lib # the ten functions no scenario reache
 rather than asserted. It is **not** a test suite: no pytest, no CI, no fixtures, and `01_setup.ps1`
 does not call it. Six scripts are the six scenarios; `lib_grid.py` is deliberately unnumbered because it
 is not one, and covers the ten `lib/` functions no scenario reaches. The sibling has the same folder with
-the same six scenarios, and **no counterpart to `lib_grid.py` yet**. A throwaway check takes
-its bugs with it, which is the argument for the folder.
+the same six scenarios and a `lib_grid.ps1` of its own. A throwaway check takes its bugs with it, which
+is the argument for the folder.
 
 ### Known-good numbers
 

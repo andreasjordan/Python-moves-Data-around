@@ -15,4 +15,12 @@ For the design decisions of the port itself, see `DIFFERENCES.md`.
 
 ## Open
 
-Nothing.
+Nothing of this repository's own. One entry in the sibling's `SIBLING-FINDINGS.md` has a follow-up
+here.
+
+### 25. Npgsql's binary `COPY` — points there, with a follow-up here
+
+The sibling measured `BeginBinaryImport` against the text `COPY` its `Write-PgTable` uses, and the
+decision is open. If text stays, the measurements belong in `DIFFERENCES.md` here as a rejected
+alternative, next to "Loading into PostgreSQL: COPY". If `Write-PgTable` moves to binary, the
+sentence that opens that section has to say so.

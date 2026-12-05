@@ -329,12 +329,15 @@ PostgreSQL, because `sys.allocation_units`, `user_segments` and `pg_relation_siz
 units. The sibling names them the same way. Normalising them to one unit would have invented arithmetic
 nobody asked for and hidden the interesting part.
 
-Three notes:
+Four notes:
 
 - **These are the only functions in `lib/` that call another public `lib/` function.** Each one is three
   `invoke_*_query` calls, exactly as the sibling is, and dot-sourcing makes that free over there while
   here it needs an import. See `DIFFERENCES.md` — this is a different thing from the
   `_prepare_query_and_params` import, which is a private helper.
+- **The arguments the queries share are set once in `query_params` and handed over with `**`**, which
+  is the sibling's `$queryParams` and `@queryParams`. The call that lists the tables is written out
+  instead, for the reason in the next note.
 - **`as_type="single_value"` is not the sibling's `As = 'SingleValue'`**, and this is the first caller to
   notice. PowerShell expands the whole first column into an array; this returns the first value of the
   first row and nothing else. So the list of table names is read with `as_type="list"`, and only the two
@@ -503,13 +506,14 @@ and **—** is a cell that makes no sense for that provider:
 | Bulk write | ✔ `write_sql_table` | ✔ `write_ora_table` | ✔ `write_pg_table` | ✔ `write_mdb_collection` | ✔ `write_kfk_topic` |
 | File → table | ✔ `import_sql_table` | ✔ `import_ora_table` | ✔ `import_pg_table` | — | — |
 | Table → file | ✔ `export_sql_table` | ✔ `export_ora_table` | ✔ `export_pg_table` | — | — |
-| Column metadata | ✔ `get_sql_table_information` | ✔ `get_ora_table_information` | ✔ `get_pg_table_information` | — | — |
+| Row count and size | ✔ `get_sql_table_information` | ✔ `get_ora_table_information` | ✔ `get_pg_table_information` | — | — |
 | Drop | — | — | — | ✔ `remove_mdb_collection` | ✔ `remove_kfk_topic` |
 
 **Every cell the sibling fills is filled**, which was not true until the ten functions above were
 written. The remaining `—` are cells that make no sense for that provider, not work left over: MongoDB
-has no column metadata to return and already streams, and a table is not a thing Kafka has. The grid is
-intentionally not square, for the same reasons as in the sibling repository.
+already streams, and pymongo's `count_documents` already says how many documents a collection holds, so
+a wrapper would have nothing to add; and a table is not a thing Kafka has. The grid is intentionally
+not square, for the same reasons as in the sibling repository.
 
 **Nothing in `demo/` calls the nine `read_*_query`, `export_*_table` and `get_*_table_information`
 functions, and nothing does in the sibling either** — they exist there too without a caller. They are

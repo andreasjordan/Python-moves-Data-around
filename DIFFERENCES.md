@@ -123,7 +123,8 @@ batching is on screen rather than hidden behind a .NET class.
 
 ### Loading into PostgreSQL: COPY
 
-**The sibling:** `Write-PgTable` also uses `COPY`, through Npgsql's `BeginTextImport`.
+**The sibling:** `Write-PgTable` and `Import-PgTable` also use `COPY`, through Npgsql's
+`BeginTextImport`.
 
 **Python:** psycopg exposes `COPY` directly through `cursor.copy()`, and the text format takes the
 values as text and lets PostgreSQL parse them into the column types.
@@ -158,6 +159,39 @@ Two things the PowerShell side has to handle and this one never does, because ps
 **Why it matters:** the same problem produced opposite answers on the two databases. On SQL Server,
 passing raw strings fails outright and the fastest path needs the most code. On PostgreSQL, passing
 raw strings is both the fastest path and the least code.
+
+### Three lines the sibling needs for SQL Server, and this side does not
+
+**The sibling:** three places where a value changed silently on its way into SQL Server, each of which
+now has a line in `lib/` to prevent it.
+
+- **A text was converted in the culture of the machine.** The typed `DataTable` in front of
+  `SqlBulkCopy` and `OracleBulkCopy` reads a text in `DataTable.Locale`, so under de-DE the text
+  `9876.54` landed as `987654`. It is set to the invariant culture now.
+- **A `Double` is not the `Decimal` it prints as.** On PowerShell 7.7, which runs on .NET 11, `25.9`
+  converts to `25.89999999999999857891452848`, and `SqlBulkCopy` cuts that off at the scale of the
+  column where an `INSERT` would round. The replay of demo 06 stored a wrong price for 5219 of 6230
+  order lines. `Write-SqlTable` and `Import-SqlTable` hand such a value over as its text.
+- **A `DateTime` parameter was bound as the old `DATETIME`**, which counts in 1/300 of a second. The
+  incremental update of demo 06 stored a different `updated_at` than the event carried for 186 of 205
+  payments. `Invoke-SqlQuery`, `Read-SqlQuery` and `Get-SqlDataReader` name `DATETIME2` now.
+
+**Python:** none of the three exists here, and the second and third were measured rather than argued,
+against the lab on 2026-12-05.
+
+| What | Sent | Stored |
+| --- | --- | --- |
+| Three floats through `write_sql_table` into a `NUMERIC(7, 2)` | `25.9`, `12.95`, `12.34` | `25.90`, `12.95`, `12.34` |
+| Three `datetime` parameters through `invoke_sql_query` into a `DATETIME2` | `…49.052`, `…05.001`, `…59.999` | the same three |
+| The `UPDATE` of notebook 06, replayed for 134 payments | `updated_at` as text | 0 of 134 differ |
+
+The first one cannot happen by construction: `float`, `decimal.Decimal` and `datetime.fromisoformat`
+do not ask a locale. The third is doubly safe in the notebook, because `json.loads` leaves a timestamp
+as text and SQL Server parses that itself, where `ConvertFrom-Json` hands the sibling a `DateTime`.
+
+**Decision:** no code on this side. The entry is here so that the three lines are not ported for the
+sake of symmetry — the rule that a guard clause in the sibling is a finding here does not apply to a
+guard against something this driver does not do.
 
 ### Loading into Oracle: two converters out of fourteen
 
@@ -512,9 +546,7 @@ providers round-trip every value. The `NULL` row comes back as `null` in the JSO
 
 **Decision:** keep all three names and all three units. Normalising them to bytes would mean multiplying
 by a page size this code does not know, and it would hide the most interesting thing about the family —
-that "how big is this table" has three different answers depending on who you ask. These functions are
-also the only ones in `lib/` whose name says *column metadata* while what they return is a row count and
-a size; that is the sibling's shape and it was not worth renaming a grid cell over.
+that "how big is this table" has three different answers depending on who you ask.
 
 **Python:** a DataFrame rather than one object per table, because that is the canonical shape for data in
 flight here and it is what a notebook renders without being asked.
@@ -530,10 +562,11 @@ flight here and it is what a notebook renders without being asked.
   wildcard in `LIKE`.** Measured on the lab: `table_type = 'BASE TABLE'` and `table_type LIKE
   'BASE_TABLE'` both return 19 tables, `table_type = 'BASE_TABLE'` returns 0. It reads like a typo that
   happens to work, so the Python version spells the value out.
-- **Identifier folding is per provider**, `.lower()` for PostgreSQL and `.upper()` for Oracle. The
-  sibling lower-cases in the PostgreSQL function and does not upper-case in the Oracle one, which means
-  `Get-OraTableInformation -Table users` reports `Blocks = 0` — a wrong answer that reads like a real
-  one. Fixed there in the same turn; see the note below on what else that fix touched.
+- **Identifier folding is per provider**, `.lower()` for PostgreSQL and `.upper()` for Oracle, and the
+  sibling folds the same way. Without it the size query looks for a segment called `users`, finds none
+  and reports `Blocks = 0` — a wrong answer that reads like a real one. Measured on the sibling's
+  Oracle function before it folded: `Blocks = 0` for `Verify_LibGrid` and for `verify_libgrid`, and
+  `Blocks = 8` for `VERIFY_LIBGRID`, over the same five rows.
 
 ### The second kind of import between lib/ files
 
@@ -552,6 +585,27 @@ which would have hidden the one thing the two files most obviously have in commo
 
 **Rejected:** a shared `_query` helper module for the three, which would have added a file that exists
 only to avoid an import, and broken the one-public-function-per-file rule to do it.
+
+### `@queryParams` and `**query_params`
+
+**The sibling:** the three `Get-*TableInformation` functions put the arguments their queries share —
+`Connection`, `As = 'SingleValue'`, `EnableException = $true` — into `$queryParams` once and splat them
+into every `Invoke-*Query` call with `@queryParams`.
+
+**Python:** `**` on a dictionary is the same thing, and the three functions here now do the same with
+`query_params`. They are the only place in `lib/` where a call is not written with one keyword argument
+per line, and they are that place because their counterparts are.
+
+**Decision:** the size query and the row count take `**query_params`. The call that lists the tables
+does not, and is written out in full: it needs `as_type="list"` where the dictionary says
+`"single_value"`, which is the difference recorded under *The same question in three units*.
+
+**What it saved, measured rather than hoped:** 6 code lines in the SQL Server function and 2 each in
+the other two. The 120 columns of `ruff.toml` are why it is not more — the sibling's size query for
+Oracle is one line of 182 characters, and here it still wraps.
+
+**Rejected:** overriding one key for the listing call, `**{**query_params, "as_type": "list"}`. It
+makes the one call that differs look like the two that do not.
 
 ### Three parameters that were not ported, and what each would have cost
 
