@@ -13,7 +13,9 @@ machine: `measure/copy_text_or_binary.py` here and `measure/copy_text_or_binary.
 
 Everything here was measured on 2026-12-05 against the containers of the two repositories
 (`postgis/postgis:18-3.6`), with psycopg 3.3.4 on Python 3.14.6 and Npgsql 10.0.3 on PowerShell 7.7.0.
-The rows from Oracle came out of Express Edition 21c, which the lab ran until later that day.
+The rows from Oracle came out of Oracle AI Database 26ai Free 23.26.4, through python-oracledb 4.0.2
+and Oracle.ManagedDataAccess 23.26.401. That line of the table is from a later run than the other two,
+made after the lab had moved to that release.
 The numbers are indicative, not benchmarks.
 
 ## The short version
@@ -21,16 +23,21 @@ The numbers are indicative, not benchmarks.
 | | Python, text | Python, binary | PowerShell, text | PowerShell, binary |
 | --- | --- | --- | --- | --- |
 | 12220 rows from SQL Server | 270 ms (241 to 278) | 193 ms (176 to 290) | 5808 ms (4578 to 6792) | 3486 ms (2891 to 4040) |
-| The same rows from Oracle | 382 ms (290 to 544) | 389 ms (263 to 418) | 15321 ms (11713 to 16951) | 12726 ms (10696 to 14068) |
+| The same rows from Oracle | 626 ms (538 to 681) | 477 ms (451 to 547) | 15742 ms (13168 to 18205) | 15934 ms (11492 to 17962) |
 | 24 photos, 43.5 MB, into a `BYTEA` column | 2402 ms (2058 to 2600) | 2249 ms (1913 to 2301) | 16683 ms (15313 to 17773) | 1639 ms (1447 to 2616) |
 
 Each cell is the median of five rounds, with the lowest and the highest round in brackets.
 
-- **In PowerShell binary is clearly faster.** For the rows from SQL Server it takes 3.5 seconds against
-  5.8, and the two ranges do not overlap. For the photos it is ten times faster.
+- **In PowerShell binary is faster, and for binary data by far.** For the rows from SQL Server it
+  takes 3.5 seconds against 5.8. Two later runs of the script gave 2.8 against 4.4 and 4.3 against
+  5.7: between 1.4 and 2.3 seconds ahead every time, with ranges that overlapped in the two later runs.
+  For the rows from Oracle there is no gain to rely on: 15.9 seconds against 15.7 in the run shown,
+  11.1 against 14.0 in the next. For the photos binary is ten times faster.
 - **In Python the difference is small.** For the rows from SQL Server binary is ahead in the median, but
-  the ranges overlap, and a second run of the script gave 251 ms against 292. For the rows from Oracle
-  and for the photos there is no difference that stands out from the spread.
+  the ranges overlap, and a second run of the script gave 251 ms against 292. Of two later runs one
+  had text ahead, 287 ms against 321, and the other binary, 379 against 433. For the rows from Oracle
+  binary was ahead in both runs that were made, by 150 and by 200 ms. For the photos there is no
+  difference that stands out from the spread.
 - **Binary needs the type of every target column**, and it needs every value to be of a type the
   driver can write as that column type. Text needs neither: the server parses each value.
 - **A file cannot be loaded in binary without converting every value first.** What `import_pg_table`
