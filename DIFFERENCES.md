@@ -160,6 +160,36 @@ Two things the PowerShell side has to handle and this one never does, because ps
 passing raw strings fails outright and the fastest path needs the most code. On PostgreSQL, passing
 raw strings is both the fastest path and the least code.
 
+### COPY in binary: measured, and not taken
+
+**The alternative:** `COPY` has a binary format next to the text one. psycopg reaches it with
+`(FORMAT BINARY)` and `copy.set_types()`, Npgsql with `BeginBinaryImport`. Neither repository uses it.
+
+**Evidence** — the transfer of notebook 02, `dbo.Users` on SQL Server into `Import_Users`, 12220 rows,
+and the 24 photos of scenario 4, 43.5 MB, into a `BYTEA` column. Three rounds each:
+
+| | Text | Binary |
+| --- | --- | --- |
+| Python, the rows | 588 to 683 ms | 348 to 472 ms |
+| Python, the photos | 1772 to 2437 ms | 1777 to 2144 ms |
+| The sibling, the rows | 4203 to 5470 ms | 3303 to 3498 ms |
+| The sibling, the photos | 14619 to 20201 ms | 1570 to 2584 ms |
+
+What lands is identical every time, by MD5 over all rows and per photo.
+
+**What binary costs:** the type of every target column has to be declared. Without that, psycopg sends
+an `int` as the smallest integer type that holds it, and an `id` of 1 does not fit an `INT` column. And
+every value has to be of a fitting Python type: text is refused, and so is a float for a `NUMERIC`.
+`import_pg_table` hands the text of a file straight to `COPY`, so it could not follow without a
+converter per column — the mechanism the section above is glad not to need.
+
+**Decision:** text stays, in both repositories. The gain is 0.2 seconds where the demos are, and the
+two functions that load PostgreSQL would otherwise use two formats.
+
+**The whole comparison** is in `COPY-TEXT-OR-BINARY.md`: the code of both formats in both languages,
+every case that failed with its message, and how it was measured. It is a page of its own so that
+somebody who needs binary finds it without reading this file.
+
 ### Three lines the sibling needs for SQL Server, and this side does not
 
 **The sibling:** three places where a value changed silently on its way into SQL Server, each of which

@@ -147,6 +147,10 @@ matched against the table columns **case insensitively**, so a frame with `Creat
 `creationdate`. `NaN` and `NaT` become `NULL`. `batch_size` no longer splits the work into batches —
 `COPY` is one stream — it only says how often progress is printed.
 
+**This is `COPY` in its text format**, here and in `import_pg_table`. There is a binary format as
+well. `COPY-TEXT-OR-BINARY.md` in the repository root shows the two side by side, in Python and in
+PowerShell, with what was measured and why text stayed.
+
 ### `import_pg_table(connection, path, table, batch_size=1000, encoding="utf-8-sig", column_map=None, truncate_table=False, enable_exception=False)`
 
 The counterpart of `import_sql_table`, and the call sites are identical. Two things inside are not:

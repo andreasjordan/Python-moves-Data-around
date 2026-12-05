@@ -397,7 +397,8 @@ and are imported.
 | `lib/` | The data access layer. One function per file. |
 | `verify/` | The known-good numbers as runnable scripts, one per scenario, plus the unnumbered `lib_grid.py` for the ten `lib/` functions no scenario reaches, `invoke_verify.py` and `verify_common.py`. Needs the containers up. **Not a test suite** — see `verify/README.md`. |
 | `DIFFERENCES.md` | Why the port looks the way it does, including the rejected alternatives. |
-| `SIBLING-FINDINGS.md` | The cross-repository work queue. Nothing of its own is open; finding 25 in the sibling's file, the binary `COPY` decision, has a follow-up here. |
+| `COPY-TEXT-OR-BINARY.md` | The one alternative that got a page of its own: `COPY` in its binary format next to the text format both repositories use, with the code in Python and in PowerShell, what was measured and why text stayed. It is written for a reader who knows psycopg and not this repository, so keep it readable on its own. `DIFFERENCES.md` has the decision in short. |
+| `SIBLING-FINDINGS.md` | The cross-repository work queue. Currently empty. |
 
 ## The lib/ naming grid
 

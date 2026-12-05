@@ -76,6 +76,7 @@ I use VS Code to work with Jupyter Notebooks.
 | `docker/` | The compose file, the database init scripts and the PhotoService application. |
 | `lib/` | The functions that do the actual work. See [lib/README.md](lib/README.md) for an overview. |
 | `verify/` | Scripts that check the notebooks still do what they claim, against the running containers. Not a test suite and not part of the setup — see [verify/README.md](verify/README.md). Run `python verify/invoke_verify.py` when you want to know that everything still works. |
+| `COPY-TEXT-OR-BINARY.md` | PostgreSQL's `COPY` has a text format and a binary one. The functions here use text. [This page](COPY-TEXT-OR-BINARY.md) shows the two side by side, in Python and in PowerShell, with what was measured. |
 
 
 
