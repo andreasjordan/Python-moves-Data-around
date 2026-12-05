@@ -42,6 +42,14 @@ def get_sql_table_information(
         if isinstance(table, str):
             table = [table]
 
+        # The arguments the queries below share, set once and handed over with ** - the sibling does
+        # the same with $queryParams and @queryParams.
+        query_params = {
+            "connection": connection,
+            "as_type": "single_value",
+            "enable_exception": True
+        }
+
         if not table:
             logger.debug("Getting list of tables in current schema")
 
@@ -49,6 +57,7 @@ def get_sql_table_information(
             # because PowerShell expands it into an array. as_type="single_value" returns the
             # first value of the first row and nothing else, so a column of names has to come
             # back as "list" - this is the first caller to notice that the two are not the same.
+            # That is also why this one call is written out instead of taking query_params.
             rows = invoke_sql_query(
                 connection=connection,
                 query="SELECT name FROM sys.tables",
@@ -62,19 +71,8 @@ def get_sql_table_information(
         for name in table:
             logger.debug(f"Getting information about {name}")
 
-            pages = invoke_sql_query(
-                connection=connection,
-                query=_PAGES_QUERY,
-                as_type="single_value",
-                parameter_values={"name": name},
-                enable_exception=True
-            )
-            rows = invoke_sql_query(
-                connection=connection,
-                query=f"SELECT COUNT(*) FROM {_quote_table_name(name)}",
-                as_type="single_value",
-                enable_exception=True
-            )
+            pages = invoke_sql_query(query=_PAGES_QUERY, parameter_values={"name": name}, **query_params)
+            rows = invoke_sql_query(query=f"SELECT COUNT(*) FROM {_quote_table_name(name)}", **query_params)
 
             # The SUM is NULL for a table that has no pages allocated yet, and the sibling casts
             # that to 0 by writing [int]$null. "or 0" is the same statement in Python.

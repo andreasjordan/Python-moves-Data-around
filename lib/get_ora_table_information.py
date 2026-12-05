@@ -32,13 +32,22 @@ def get_ora_table_information(
         if isinstance(table, str):
             table = [table]
 
+        # The arguments the queries below share, set once and handed over with ** - the sibling does
+        # the same with $queryParams and @queryParams.
+        query_params = {
+            "connection": connection,
+            "as_type": "single_value",
+            "enable_exception": True
+        }
+
         if not table:
             logger.debug("Getting list of tables in current schema")
 
             # DIFFERENCE: the sibling asks for As = 'SingleValue' here and gets the whole column,
             # because PowerShell expands it into an array. as_type="single_value" returns the
             # first value of the first row and nothing else, so a column of names has to come
-            # back as "list".
+            # back as "list". That is also why this one call is written out instead of taking
+            # query_params.
             rows = invoke_ora_query(
                 connection=connection,
                 query="SELECT table_name FROM user_tables",
@@ -57,18 +66,11 @@ def get_ora_table_information(
             logger.debug(f"Getting information about {name}")
 
             blocks = invoke_ora_query(
-                connection=connection,
                 query="SELECT NVL(SUM(blocks), 0) FROM user_segments WHERE segment_name = :segment_name",
-                as_type="single_value",
                 parameter_values={"segment_name": name},
-                enable_exception=True
+                **query_params
             )
-            rows = invoke_ora_query(
-                connection=connection,
-                query=f"SELECT COUNT(*) FROM {_quote_table_name(name)}",
-                as_type="single_value",
-                enable_exception=True
-            )
+            rows = invoke_ora_query(query=f"SELECT COUNT(*) FROM {_quote_table_name(name)}", **query_params)
 
             # Blocks rather than pages or bytes: user_segments counts in Oracle blocks, and the
             # sibling names the column Blocks for the same reason. The three providers answer the

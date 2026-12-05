@@ -29,13 +29,22 @@ def get_pg_table_information(
         if isinstance(table, str):
             table = [table]
 
+        # The arguments the queries below share, set once and handed over with ** - the sibling does
+        # the same with $queryParams and @queryParams.
+        query_params = {
+            "connection": connection,
+            "as_type": "single_value",
+            "enable_exception": True
+        }
+
         if not table:
             logger.debug("Getting list of tables in current schema")
 
             # DIFFERENCE: the sibling asks for As = 'SingleValue' here and gets the whole column,
             # because PowerShell expands it into an array. as_type="single_value" returns the
             # first value of the first row and nothing else, so a column of names has to come
-            # back as "list".
+            # back as "list". That is also why this one call is written out instead of taking
+            # query_params.
             #
             # The table type is spelled out rather than matched. The sibling writes
             # LIKE 'BASE_TABLE', which finds 'BASE TABLE' only because _ is a single-character
@@ -65,18 +74,11 @@ def get_pg_table_information(
             logger.debug(f"Getting information about {name}")
 
             size = invoke_pg_query(
-                connection=connection,
                 query="SELECT pg_relation_size(quote_ident(:table))",
-                as_type="single_value",
                 parameter_values={"table": name},
-                enable_exception=True
+                **query_params
             )
-            rows = invoke_pg_query(
-                connection=connection,
-                query=f"SELECT COUNT(*) FROM {_quote_table_name(name)}",
-                as_type="single_value",
-                enable_exception=True
-            )
+            rows = invoke_pg_query(query=f"SELECT COUNT(*) FROM {_quote_table_name(name)}", **query_params)
 
             # Bytes rather than pages or blocks: pg_relation_size answers in bytes, and inventing
             # a page count out of it would be arithmetic nobody asked for. The sibling names the
