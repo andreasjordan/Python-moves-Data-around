@@ -1,11 +1,11 @@
 """Reproduces the Geodata numbers from AGENTS.md: countries.geojson is 14643643 bytes with 258
-features, and PostGIS converts 258 of 258 with 0 invalid.
+features, PostGIS converts 258 of 258 with 0 invalid, and Oracle hands all 258 back as WKT with
+every coordinate that went in.
 
-The Oracle read-back is DELIBERATELY NOT ASSERTED. SDO_UTIL.TO_WKTGEOMETRY fails with ORA-13199 for a
-varying subset of the same 258 rows - seen at 26, 31, 39, 40, 42, 62 and 64 - and that
-non-determinism is documented in DIFFERENCES.md with four rejected explanations. This script prints
-the count and asserts only that the import worked and that the failure is not total. Do not turn the
-printed number into an expected value.
+The Oracle read-back was printed and not asserted for as long as the lab ran Express Edition 21c:
+its SDO_UTIL.TO_WKTGEOMETRY failed with ORA-13199 for a different subset of the same rows in every
+session. Oracle 26ai does not, so it is a fact like the others now. DIFFERENCES.md has the numbers
+of both.
 
 Needs SQL Server, PostgreSQL and Oracle running. Creates Verify_* tables and drops them again.
 
@@ -15,6 +15,7 @@ Pass --report-path to watch it while it runs.
 
 import argparse
 import json
+import re
 
 from verify_common import add_repository_paths, complete_verify, fact, line, start_verify
 
@@ -40,7 +41,7 @@ sql_connection = connect_sql_instance(instance="127.0.0.1", database="Geodata",
 pg_connection = connect_pg_instance(instance="127.0.0.1", database="geodata",
                                     username="geodata", password="Passw0rd!",
                                     enable_exception=True)
-ora_connection = connect_ora_instance(instance="127.0.0.1/XEPDB1", username="geodata",
+ora_connection = connect_ora_instance(instance="127.0.0.1/FREEPDB1", username="geodata",
                                       password="Passw0rd!", enable_exception=True)
 
 ###############################################################################
@@ -154,37 +155,29 @@ finally:
                     enable_exception=True)
 
 ###############################################################################
-# Oracle: the import is deterministic, the read-back is not
+# Oracle: 258 of 258 on the way in, and the same coordinates on the way out
 ###############################################################################
 
-
-def drop_oracle_table_if_present():
-    """Oracle has no DROP TABLE IF EXISTS, and swallowing the exception would also swallow a real
-    failure - so the table is asked about first."""
-    exists = invoke_ora_query(
-        connection=ora_connection, as_type="single_value", enable_exception=True,
-        query="SELECT COUNT(*) FROM user_tables WHERE table_name = 'VERIFY_COUNTRIES'")
-    if exists:
-        invoke_ora_query(connection=ora_connection, query="DROP TABLE Verify_countries",
-                         enable_exception=True)
-
-
-drop_oracle_table_if_present()
+invoke_ora_query(connection=ora_connection, query="DROP TABLE IF EXISTS Verify_countries",
+                 enable_exception=True)
 invoke_ora_query(connection=ora_connection, enable_exception=True, query=(
     "CREATE TABLE Verify_countries (name VARCHAR2(50), iso CHAR(3), geometry SDO_GEOMETRY)"))
 
 try:
     line("      importing 258 geometries into Oracle, one at a time - this is the slow part")
     ora_failures = 0
+    sent = {}
     for feature in features:
+        name = feature["properties"].get("name")
+        sent[name] = json.dumps(feature["geometry"], separators=(",", ":"))
         try:
             invoke_ora_query(
                 connection=ora_connection, enable_exception=True,
                 query="INSERT INTO Verify_countries VALUES (:name, :iso, SDO_UTIL.FROM_GEOJSON(:geometry))",
                 parameter_values={
-                    "name": feature["properties"].get("name"),
+                    "name": name,
                     "iso": feature["properties"].get("ISO3166-1-Alpha-3"),
-                    "geometry": json.dumps(feature["geometry"], separators=(",", ":")),
+                    "geometry": sent[name],
                 }
             )
         except Exception as e:
@@ -198,28 +191,34 @@ try:
                                 query="SELECT COUNT(*) FROM Verify_countries")
     fact("258 rows in Oracle", ora_rows == 258, f"{ora_rows} rows")
 
-    # Row by row, because one failing row aborts a whole-table SELECT and the count is what we are
-    # after. The number below is INFORMATION, not an expectation.
-    wkt_ok = wkt_failures = 0
-    for row_number in range(1, ora_rows + 1):
-        try:
-            invoke_ora_query(
-                connection=ora_connection, as_type="single_value", enable_exception=True,
-                query="SELECT SDO_UTIL.TO_WKTGEOMETRY(geometry) FROM "
-                      "(SELECT ROWNUM AS rn, geometry FROM Verify_countries) WHERE rn = :rn",
-                parameter_values={"rn": row_number})
-            wkt_ok += 1
-        except Exception:
-            wkt_failures += 1
+    # The read-back in one statement for the whole table, the way the notebook does it
+    ora_export = invoke_ora_query(
+        connection=ora_connection, as_type="dict", enable_exception=True,
+        query="SELECT name, SDO_UTIL.TO_WKTGEOMETRY(geometry) AS wkt FROM Verify_countries")
+    with_wkt = [row for row in ora_export if row["WKT"]]
+    fact("Oracle converts 258 of 258 back to WKT", len(with_wkt) == 258,
+         f"{len(with_wkt)} of {len(ora_export)} rows carry a WKT")
 
-    line(f"      Oracle TO_WKTGEOMETRY: {wkt_ok} of 258 converted, {wkt_failures} failed with ORA-13199")
-    line("      That count is non-deterministic on purpose - seen at 26, 31, 39, 40, 42, 62 and 64 over")
-    line("      the same 258 rows. Do not turn it into an expected value; see DIFFERENCES.md.")
+    # A WKT that came back is not yet the geometry that went in. Every number of every row is
+    # compared with the number that was sent - as a number, because the same coordinate is
+    # 0.000092 in the WKT and 9.2e-05 in the JSON.
+    number = re.compile(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
+    numbers_sent = 0
+    rows_differ = 0
+    for row in with_wkt:
+        source = [float(text) for text in number.findall(sent[row["NAME"]])]
+        back = [float(text) for text in number.findall(row["WKT"])]
+        numbers_sent += len(source)
+        if source != back:
+            rows_differ += 1
 
-    fact("Oracle converts at least some geometries back to WKT", wkt_ok > 0,
-         f"{wkt_ok} of 258 - a total failure would be a regression, a partial one is documented")
+    fact("precondition - the rows that came back had coordinates to compare", numbers_sent > 0,
+         f"{numbers_sent} numbers were sent for them")
+    fact("every coordinate comes back from Oracle as the number that went in", rows_differ == 0,
+         f"{rows_differ} of {len(with_wkt)} rows differ")
 finally:
-    drop_oracle_table_if_present()
+    invoke_ora_query(connection=ora_connection, query="DROP TABLE IF EXISTS Verify_countries",
+                     enable_exception=True)
 
 sql_connection.close()
 pg_connection.close()

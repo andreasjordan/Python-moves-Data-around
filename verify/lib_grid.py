@@ -326,7 +326,7 @@ PROVIDERS = [
     {
         "label": "Oracle",
         "connect": lambda: connect_ora_instance(
-            instance="127.0.0.1/XEPDB1", username="stackexchange", password="Passw0rd!",
+            instance="127.0.0.1/FREEPDB1", username="stackexchange", password="Passw0rd!",
             enable_exception=True),
         "invoke": invoke_ora_query,
         "read": read_ora_query,
@@ -339,9 +339,8 @@ PROVIDERS = [
         "insert": "INSERT INTO {table} (id, name, ts, amount) VALUES (:1, :2, :3, :4)",
         "create_binary": "CREATE TABLE {table} (id NUMBER(10) NOT NULL, blob_column BLOB NULL)",
         "insert_binary": "INSERT INTO {table} (id, blob_column) VALUES (1, HEXTORAW('89504E47'))",
-        # Oracle has no DROP TABLE IF EXISTS, so the exception is swallowed in PL/SQL
-        "drop": [f"BEGIN EXECUTE IMMEDIATE 'DROP TABLE {t}'; EXCEPTION WHEN OTHERS THEN NULL; END;"
-                 for t in (TABLE, BACK, BINARY)],
+        "drop": [f"DROP TABLE IF EXISTS {TABLE}", f"DROP TABLE IF EXISTS {BACK}",
+                 f"DROP TABLE IF EXISTS {BINARY}"],
         # TRAP: see the module docstring. Without this the fixture loses its own milliseconds.
         "input_sizes": (None, None, oracledb.DB_TYPE_TIMESTAMP, None),
     },
