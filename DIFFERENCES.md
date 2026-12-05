@@ -556,6 +556,25 @@ transfer inside one method call; here the audience sees the batch being fetched,
 **Decision:** the writer closes the reader it was handed, mirroring the sibling. The alternative — the
 caller closes it — was rejected only because it would diverge from the sibling for no gain.
 
+**Where the two differ in how:** here it is one `finally` around the whole function, so there is no
+way out that skips it. The sibling's `Write-*Table` is a sequence of steps that each `return` on
+failure, and each of those needs its own `Dispose()`. On 2026-12-05 `Write-SqlTable` turned out to
+have missed four of them and `Write-OraTable` one. A reader from Oracle, handed to each writer and
+asked afterwards whether it is closed:
+
+| The writer gives up because | `Write-SqlTable` before | all three in the sibling now | all three here |
+| --- | --- | --- | --- |
+| the target is not there | closed | closed | closed |
+| the target lacks a column of the source | **open** | closed | closed |
+| the target cannot be truncated | **open** | closed | closed |
+| the bulk copy cannot be set up, with a `-BatchSize` of -1 | **open** | closed, and `Write-PgTable` has no such failure | no such step |
+| a row is refused | closed | closed | closed |
+
+The fifth place, in both `Write-SqlTable` and `Write-OraTable`, is taken when the source cannot
+describe its own columns. No real reader does that, so it was shown with an object that only has the
+two methods. A reader from Oracle that stays open is not harmless in the sibling — see *Three lines
+the sibling needs for Oracle, and this side does not*.
+
 **Evidence**, 12220 rows. The first four were measured together, the Oracle five in a later run, so
 compare within a block rather than across them:
 
