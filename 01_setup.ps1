@@ -123,9 +123,8 @@ if ($windowsTestFailed) {
 }
 
 # Stop the containers again
-# This script sets the machine up, it does not start a demo. The volumes exist now - Oracle's first
-# start is most of the time this script takes - so from here on, starting the containers is a minute
-# rather than a quarter of an hour. start_demo.ps1 is what you run when you want to demo.
+# This script sets the machine up, it does not start a demo. The volumes exist now, so from here on
+# starting the containers takes about a minute. start_demo.ps1 is what you run when you want to demo.
 #
 # Stopping here is what lets this script be run for both repositories one after the other: the
 # sibling's setup would otherwise find these containers holding every port it wants.
@@ -143,7 +142,7 @@ Stop-Process -InputObject $keepWsl2Alive -ErrorAction Ignore
 
 if ($windowsTestFailed) { throw 'failure in 06_test_connections.py on Windows'}
 
-# The total, so that "the whole run takes about half an hour" in README.md stays a measurement
+# The total, so that "the whole run takes about seven minutes" in README.md stays a measurement
 # rather than a memory
 $total = (Get-Date) - $runStarted
 Write-Step -Message ('Finished in {0:0}:{1:00}. Run start_demo.ps1 when you want to demo.' -f [math]::Floor($total.TotalMinutes), $total.Seconds)

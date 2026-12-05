@@ -157,7 +157,7 @@ missing — it has a demo of its own, below.
 - Setup: one Excel file will be generated from `sample.json`, filled in the way eight project managers would fill in a form
 - The rules live in the table: a primary key, three CHECK constraints, a `VARCHAR(50)` and a `DATETIME2`
 - `write_sql_table` refuses the whole thing — one statement, one answer, and nothing is imported
-- So the rows go in one at a time, and `enable_exception` turns a printed `[ERROR]` into something the loop can catch
+- So the rows go in one at a time, and `enable_exception` turns a logged error into something the loop can catch
 - Four rows are rejected for four different reasons: a date column with `Late july 2026` in it, a status longer than the column, a colour the constraint does not allow, and `unknown` where a percentage belongs
 - The failures are collected with the database's own message and written back out to an Excel file
 - Then the loop fixes what can be fixed without guessing — the constraint name comes back in the error, so a bad colour can be retried
@@ -180,8 +180,8 @@ than the tables, so before the first order there is nothing on the topic but `Ad
 ## Infrastructure
 
 The repository is designed for and tested on a Windows 11 system with 32 GB of RAM. WSL2 is configured
-with Docker to run the databases inside containers. The container setup is taken over unchanged from the
-sibling repository.
+with Docker to run the databases inside containers. The container setup is taken over from the sibling
+repository; only the PhotoService application and its service in the compose file are Python here.
 
 These containers are used: SQL Server 2025, Oracle Database Express Edition 21c, PostgreSQL with
 PostGIS, pgAdmin, MongoDB, Redpanda with its console, and one running the PhotoService application.
@@ -207,8 +207,9 @@ have it as a literal, so changing `docker/.env` alone is not enough to change it
 
 Both repositories are meant to live in the same WSL2 installation. Neither one names a distribution, so
 both use the default — install Ubuntu once, then run `01_setup.ps1` in each repository. The second run
-finds the ODBC driver, docker and 7-Zip already there and only does its own half. The volumes belong to
-the stack rather than to the machine, so each repository builds its own.
+finds docker and 7-Zip already there and only does its own half, which for this repository is the ODBC
+driver and Python. The volumes belong to the stack rather than to the machine, so each repository
+builds its own.
 
 `01_setup.ps1` **sets the machine up, it does not start a demo.** It stops the containers again at the
 end, which is what makes running it in both repositories possible: the other setup would otherwise find
@@ -293,20 +294,20 @@ read off the output afterwards rather than guessed at. `04_docker_compose.sh` is
 minutes while it waits for Oracle, and a quiet stretch with no output is hard to tell from a script
 that has hung. The times are local, while the container logs are UTC.
 
-The first and last rows are not an afterthought. The notebooks run on the Windows Python, not on the
-one in WSL2, so without them the setup can finish green while a notebook still fails on a missing
-package or the missing ODBC driver. And the two runs of `06` do not prove the same thing: the one in
-WSL2 reaches the containers over the WSL2 loopback, while the one on Windows goes through the port
-forwarding that Windows sets up, which is the only path a notebook ever takes. Those forwards do not
-all appear at the same moment, which is why the last step waits for them first — a connection refused
-from Windows usually means the forward is not there yet, not that the database is down.
+The two rows that run on Windows are not an afterthought. The notebooks run on the Windows Python, not
+on the one in WSL2, so without them the setup can finish green while a notebook still fails on a
+missing package or the missing ODBC driver. And the two runs of `06` do not prove the same thing: the
+one in WSL2 reaches the containers over the WSL2 loopback, while the one on Windows goes through the
+port forwarding that Windows sets up, which is the only path a notebook ever takes. Those forwards do
+not all appear at the same moment, which is why the run on Windows waits for them first — a connection
+refused from Windows usually means the forward is not there yet, not that the database is down.
 
-The last three rows all run on the Windows side, so the script holds WSL2 open with a background `wsl`
-process while they do. Without it WSL2 shuts the distribution down a few seconds after its last command
-finishes and takes every container with it, and the connection test then fails against databases that
-are no longer running — with a socket error that reads exactly like the missing port forward above, and
-is nothing of the kind. If you ever have to tell the two apart, the container log settles it; note that
-it is in UTC while the script's output is local time.
+While `06` runs on Windows no `wsl` command is running, so the script holds WSL2 open with a background
+`wsl` process until the containers are stopped. Without it WSL2 shuts the distribution down a few
+seconds after its last command finishes and takes every container with it, and the connection test
+then fails against databases that are no longer running — with a socket error that reads exactly like
+the missing port forward above, and is nothing of the kind. If you ever have to tell the two apart, the
+container log settles it; note that it is in UTC while the script's output is local time.
 
 A failure in the connection test from Windows does not stop the script before the stop below — the
 script reports the failure once the containers are down, and `start_demo.ps1` brings them back in a

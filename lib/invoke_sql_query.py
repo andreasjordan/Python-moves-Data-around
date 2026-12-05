@@ -56,9 +56,6 @@ def _prepare_query_and_params(query, parameter_values):
 def invoke_sql_query(
     connection,
     query,
-# TODO: Add query timeout support (pyodbc does not have built-in support, but we can
-# implement it with a timer and connection cancellation)
-#    query_timeout=600,
     as_type="DataFrame",  # DataFrame, dict, list, single_value
     parameter_values=None,
     commit=True,
@@ -69,9 +66,6 @@ def invoke_sql_query(
     try:
         logger.debug("Creating cursor")
         cursor = connection.cursor()
-
-#        # Timeout
-#        cursor.timeout = query_timeout
 
         logger.debug("Executing query")
 

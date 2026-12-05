@@ -263,8 +263,8 @@ connection, and `06` passed from Windows end to end.
 evidence. Ruled out: there is no `.wslconfig`, no firewall rule for either port, no Hyper-V
 excluded-port range covering 1433 or 1521, and no Windows process holding 1521.
 
-`01_setup.ps1` therefore waits for all five database ports to accept a connection from Windows before it
-runs `06` there. The wait is silent and costs 0.1 s when the forwards are already up.
+`01_setup.ps1` therefore waits for the four database ports and Redpanda to accept a connection from
+Windows before it runs `06` there. The wait is silent and costs 0.1 s when the forwards are already up.
 
 Two things follow:
 
@@ -468,7 +468,7 @@ def connect_sql_instance(
       if enable_exception:
           raise Exception(message)
       else:
-          print(f"[ERROR] {message}")
+          logger.error(message)
           return None
   ```
 
@@ -504,7 +504,7 @@ def connect_sql_instance(
   which is UTF-8, but the same code raises `UnicodeEncodeError` in a `cp1252` Windows console.
 - Cursors, readers and files are closed on every path — `try/finally`, or a `with` block where the
   driver supports it.
-- Long-running bulk operations print progress per batch: rows done, percentage, rows/sec.
+- Long-running bulk operations log progress per batch at `info`: rows done, percentage, rows/sec.
 - Runnable scripts do not swallow errors; an exception should stop the script.
 
 ## Loading model
@@ -764,3 +764,4 @@ A scenario touches all of these. Miss one and the repository is inconsistent.
 6. Any `lib/` function the scenario needs, following the naming grid and the function contract
 7. The entry in `lib/README.md`
 8. **The `### <Name>` section under "Demo scenarios" in `README.md`**
+9. `verify/NN_<name>.py`, numbered to match the notebook — see `verify/README.md`

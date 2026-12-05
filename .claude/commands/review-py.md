@@ -26,9 +26,9 @@ These are deliberate. Reporting them is noise:
 ## Do report, in this order
 
 1. **Contract divergence inside `lib/`.** Every function takes `enable_exception=False` and, on
-   failure, either raises or prints `[ERROR]` and returns `None`. A function that raises
-   unconditionally, omits the parameter, or returns after a failure without `return None` is a
-   finding. Say which of the three other `lib/` functions it should have matched.
+   failure, either raises or logs the message with `logger.error` and returns `None`. A function
+   that raises unconditionally, omits the parameter, or returns after a failure without
+   `return None` is a finding. Say which of its sibling functions in `lib/` it should have matched.
 2. **Divergence from the PowerShell sibling.** The counterpart lives in
    `../PowerShell-moves-Data-around/lib/`. A parameter, default value, guard clause or cleanup block
    present there and missing here is a finding unless the difference is inherent to Python.

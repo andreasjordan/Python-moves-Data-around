@@ -227,7 +227,7 @@ as text and SQL Server parses that itself, where `ConvertFrom-Json` hands the si
 sake of symmetry — the rule that a guard clause in the sibling is a finding here does not apply to a
 guard against something this driver does not do.
 
-### Loading into Oracle: two converters out of fourteen
+### Loading into Oracle: two converters, not eight
 
 **The sibling:** `Import-OraTable` fills a `DataTable` typed from `GetSchemaTable()` and hands it to
 `OracleBulkCopy`, the same shape as its SQL Server counterpart.
@@ -652,7 +652,7 @@ because "the grid is full but three parameters are missing" is the kind of gap t
 | Parameter | What Python would need | Why not |
 | --- | --- | --- |
 | `-ParameterTypes` | `cursor.setinputsizes` on oracledb and pyodbc; **nothing at all on psycopg**, which infers the type from the Python object and offers no per-parameter override | One cell of the row would stay empty whatever was built, and no demo passes it. `invoke_ora_query` already uses `setinputsizes` internally for the >4000-character CLOB guard, which is the one case that actually came up. |
-| `-QueryTimeout` | three unrelated mechanisms: `Connection.timeout` in pyodbc, `SET statement_timeout` in PostgreSQL, `Connection.call_timeout` in oracledb | All three live on the **connection**, not on the statement, so a per-call parameter would have to set and restore one — a defensive layer around something no demo uses. Note that the `# TODO` in `invoke_sql_query` understates it: pyodbc *does* have a query timeout, it is `Connection.timeout` and not the `cursor.timeout` the commented-out line reaches for. |
+| `-QueryTimeout` | three unrelated mechanisms: `Connection.timeout` in pyodbc, `SET statement_timeout` in PostgreSQL, `Connection.call_timeout` in oracledb | All three live on the **connection**, not on the statement, so a per-call parameter would have to set and restore one — a defensive layer around something no demo uses. `invoke_sql_query` carried a commented-out `cursor.timeout` and a `# TODO` saying pyodbc has no timeout of its own; both are gone, because pyodbc *does* have one and it is `Connection.timeout`. |
 | `-Last` | reverse the sort and limit | Only means anything alongside a sort, pymongo has no equivalent, and no demo uses it. |
 
 **Rejected:** adding all three for grid symmetry. The prime directive is readability on a projector, and
@@ -867,9 +867,11 @@ installs its drivers when the container starts, which keeps the repository free 
 
 Four things changed on the way over:
 
-- **`Remove-MdbCollection` was not needed.** pymongo drops a collection in one line, so that is the
-  line — rather than a `remove_mdb_collection` in `lib/` with one caller. `remove_kfk_topic` next to it
-  *did* become a function, because emptying a topic is an admin client, a delete and a wait.
+- **`Remove-MdbCollection` was one inline line at first.** pymongo drops a collection in one call, so
+  that was the line — rather than a `remove_mdb_collection` in `lib/` with one caller.
+  `remove_kfk_topic` next to it was a function from the start, because emptying a topic is an admin
+  client, a delete and a wait. The collection drop has since become a function too — see *A
+  collection to drop has to be named*.
 - **`$PSDefaultParameterValues` has no counterpart.** Every call in the Python app passes
   `enable_exception=True` itself.
 - **`commit=False` where the sibling uses `-Transaction`.** The order header and its details are one
@@ -970,7 +972,7 @@ a float into a `VARCHAR` column is not what anybody meant. The `HR System Upgrad
 **Decision:** the notebook's `import_projectstatus_row` converts as it builds the parameters:
 `None if pd.isna(value) else value`. One line, in the open, where the audience can see why it is there.
 
-**Already handled in `lib/`:** all five `write_*_table` functions do this. This entry exists because the
+**Already handled in `lib/`:** all three `write_*_table` functions do this. This entry exists because the
 row-by-row path is written in the notebook rather than in `lib/`.
 
 **Why it matters:** `$null` and `NaN` look like the same idea until one of them reaches a driver.
@@ -1441,9 +1443,9 @@ port had a relay listener, every one accepted a connection, and the Windows `06`
 Ruled out on the way: no `.wslconfig`, no firewall rule for either port, no Hyper-V excluded-port range
 covering 1433 or 1521, and no Windows process holding 1521.
 
-**Decision:** `01_setup.ps1` waits until all five database ports accept a connection *from Windows*
-before it runs `06` there. Same idea as the waits in `04`, one boundary further out. Silent, and 0.1 s
-when the forwards are already up.
+**Decision:** `01_setup.ps1` waits until the four database ports and Redpanda accept a connection
+*from Windows* before it runs `06` there. Same idea as the waits in `04`, one boundary further out.
+Silent, and 0.1 s when the forwards are already up.
 
 **Rejected:** retrying `06` a few times instead. It would have worked, but each attempt prints a full
 traceback, so a genuinely broken driver would bury its own diagnosis under three copies of a stack. The

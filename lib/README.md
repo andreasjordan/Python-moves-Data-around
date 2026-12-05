@@ -73,14 +73,15 @@ Runs a query and returns the whole result in memory.
   command, and in Python the transaction belongs to the connection, so there is nothing to hand over.
   See `DIFFERENCES.md`. Note that with `commit=False` a failed statement is **not** rolled back either
   — on PostgreSQL the caller has to, because nothing else on that connection works until it does.
-- `query_timeout` is present but commented out — pyodbc has no built-in statement timeout.
+- There is no `query_timeout` and no `parameter_types`. Both are decisions rather than omissions —
+  see the table at the end of this file.
 
 ### `write_sql_table(connection, table, data=None, data_reader=None, data_reader_row_count=None, batch_size=1000, truncate_table=False, commit=True, enable_exception=False)`
 
 Bulk-loads a pandas DataFrame, or the rows of a `data_reader`, into `table`, which may be
 `schema.table`. Reads the target's column list with `SELECT TOP 0 *` and matches the source columns
 against it **case insensitively** — extra columns are dropped, missing ones become `NULL` — then inserts
-with `fast_executemany` in batches of `batch_size`, committing after each batch and printing rows done,
+with `fast_executemany` in batches of `batch_size`, committing after each batch and logging rows done,
 percentage and rows/sec. `truncate_table=True` empties the table first.
 
 Dropping extra columns and writing `NULL` for missing ones is not a shortcut — it is what the sibling's
@@ -103,7 +104,7 @@ details together.
 Reads a file line by line and loads it into `table`, so the size of the file does not matter. The first
 line decides the format: `<?xml` means one `<row .../>` element per line, `{` means one JSON object per
 line. For every line it builds one value per column of the *target* table, converts it, and sends the
-rows in batches of `batch_size`, printing rows done, percentage of the file and rows/sec.
+rows in batches of `batch_size`, logging rows done, percentage of the file and rows/sec.
 
 `column_map` names the source value for a target column, so `{"CreationDate": "Date"}` fills the
 `CreationDate` column from the `Date` attribute — the same direction as the sibling's `-ColumnMap`.
@@ -129,7 +130,7 @@ all.
 
 Returns an open `psycopg.Connection`, or `None` on failure. `instance` may carry a port as
 `127.0.0.1:5432`, the same way the sibling's `-Instance` does. `pooled_connection` is accepted so that
-the signature matches `connect_sql_instance`, but it only prints a note: Npgsql pools through the
+the signature matches `connect_sql_instance`, but it only logs a note: Npgsql pools through the
 connection string, while psycopg keeps pooling in a separate `psycopg_pool` package that this
 repository does not use.
 
@@ -145,7 +146,7 @@ and reorder the values, because pyodbc has no named parameters at all.
 Loads a pandas DataFrame, or the rows of a `data_reader`, into `table` through `COPY`. Columns are
 matched against the table columns **case insensitively**, so a frame with `CreationDate` fills a column called
 `creationdate`. `NaN` and `NaT` become `NULL`. `batch_size` no longer splits the work into batches —
-`COPY` is one stream — it only says how often progress is printed.
+`COPY` is one stream — it only says how often progress is logged.
 
 **This is `COPY` in its text format**, here and in `import_pg_table`. There is a binary format as
 well. `COPY-TEXT-OR-BINARY.md` in the repository root shows the two side by side, in Python and in
@@ -217,7 +218,7 @@ columns. Without it the milliseconds are silently dropped — see below.
 The third counterpart of `import_sql_table`, and the call sites are identical. What is inside sits
 between the other two, which is the most interesting thing about it:
 
-- **Two converters, not fourteen and not none.** Oracle converts the numbers out of their strings
+- **Two converters, not eight and not none.** Oracle converts the numbers out of their strings
   without being asked, so `_CONVERTERS` holds only `TIMESTAMP` and `DATE`. A column type that is not
   in the table keeps the string it came from — the inverse of `import_sql_table`, where a missing
   entry is an error, because there a missing converter means a value would be bound wrongly.
@@ -371,7 +372,7 @@ switch: a `MongoClient` is a connection pool whether you ask for one or not.
 
 ### `write_mdb_collection(connection, collection, data=None, batch_size=1000, truncate_collection=False, enable_exception=False)`
 
-Inserts a list of dicts into `collection` with `insert_many`, in batches of `batch_size`, printing
+Inserts a list of dicts into `collection` with `insert_many`, in batches of `batch_size`, logging
 documents done, percentage and documents/sec.
 
 **The shortest of the five write functions, and for one reason:** there is no target schema. The other
