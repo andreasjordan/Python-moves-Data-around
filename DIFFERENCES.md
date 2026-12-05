@@ -498,7 +498,57 @@ place, all nine directions carry the data through unchanged.
 **Known limitation:** psycopg's normal cursor fetches the whole result before the first `fetchmany`
 returns, so `get_pg_data_reader` streams from the writer's point of view but not from the server's. A
 server-side cursor would change that. `Get-PgDataReader` does stream, so this is a real difference and
-not just an implementation detail.
+not just an implementation detail. The next entry says what the server-side cursor was measured at,
+and why it was not taken.
+
+### A server-side cursor: measured, and not taken
+
+**The sibling:** `Get-PgDataReader` returns an `NpgsqlDataReader`, which takes the rows from the server
+as the writer asks for them.
+
+**Python:** `connection.cursor()` is a client-side cursor in psycopg. `execute()` returns when the whole
+result has arrived, and `fetchmany` hands it out from memory. A server-side cursor,
+`connection.cursor(name="reader")`, leaves the rows on the server and fetches them batch by batch. It
+would be one argument in `get_pg_data_reader` and one in `read_pg_query`.
+
+**Evidence** — the 24 photos of scenario 4, 43.5 MB, read with `fetchmany(5)` on 2026-12-05 with
+psycopg 3.3.4. Milliseconds from the call of `execute()`, the median of five rounds taking turns, with
+the lowest and the highest round in brackets:
+
+| | Client-side, as shipped | Server-side |
+| --- | --- | --- |
+| `execute()` returns | 427 (387 to 544) | 5 (3 to 5) |
+| The first five rows are in hand | 460 (414 to 565) | 97 (68 to 121) |
+| All 24 rows are read | 569 (542 to 664) | 573 (498 to 645) |
+
+A second run gave 733 against 621 for the whole read, and the ranges overlap both times: the total
+does not differ. What differs is when the data arrives — all of it before the first row, or five rows
+at a time. Time was measured, memory was not.
+
+**What a server-side cursor costs**, each case reproduced against the lab:
+
+- **Two readers that are open at the same time need two names.** A second `cursor(name="reader")` on
+  the same connection fails with `DuplicateCursor: cursor "reader" already exists`. No notebook does
+  that today — each reader is closed by its writer before the next one is opened — so one fixed name
+  would work until somebody opens a second reader.
+- **A commit on the source connection ends the reader.** The next `fetchmany` fails with
+  `InvalidCursorName: cursor "reader" does not exist`. The client-side cursor reads on across a commit,
+  because it already holds its rows. `invoke_pg_query` commits after every `SELECT`, so one such call
+  between two batches would be enough.
+- **Reading during a `COPY` on the same connection does not fail, it hangs.** That is a transfer from
+  PostgreSQL to PostgreSQL over one connection: `write_pg_table` calls `fetchmany` inside its `COPY`,
+  the connection is busy with the `COPY`, and the fetch never returns. The probe was stopped after 20
+  seconds, and the first version of it, which had no such limit, sat for five minutes. With the
+  client-side cursor the same transfer works. No notebook reads and writes PostgreSQL over one
+  connection, so this too is a trap for the next change and not for a demo.
+
+**Decision:** the client-side cursor stays. No table in the lab is too large for memory, and the gain
+is the first rows a third of a second earlier. The third cost is a notebook cell that never finishes,
+with no message — the failure this repository has met before under *A read opens a transaction nobody
+asked for*, and the hardest kind to explain in front of an audience.
+
+**When it is the right choice:** a source that does not fit in memory, read over a connection that
+does nothing else until the reader is closed. Then it is the one argument, with a name per reader.
 
 ---
 
@@ -592,10 +642,10 @@ flight here and it is what a notebook renders without being asked.
   `single_value` returns the first value of the first row and nothing else, so the list of names is read
   with `as_type="list"`. These are the first callers to hit that, and a careless port would have listed
   exactly one table and looked like it worked.
-- **The sibling's `LIKE 'BASE_TABLE'` finds `'BASE TABLE'` only because `_` is a single-character
+- **The sibling's `LIKE 'BASE_TABLE'` found `'BASE TABLE'` only because `_` is a single-character
   wildcard in `LIKE`.** Measured on the lab: `table_type = 'BASE TABLE'` and `table_type LIKE
-  'BASE_TABLE'` both return 19 tables, `table_type = 'BASE_TABLE'` returns 0. It reads like a typo that
-  happens to work, so the Python version spells the value out.
+  'BASE_TABLE'` both return 19 tables, `table_type = 'BASE_TABLE'` returns 0. It read like a typo that
+  happened to work, so the Python version spelled the value out — and the sibling does so now as well.
 - **Identifier folding is per provider**, `.lower()` for PostgreSQL and `.upper()` for Oracle, and the
   sibling folds the same way. Without it the size query looks for a segment called `users`, finds none
   and reports `Blocks = 0` — a wrong answer that reads like a real one. Measured on the sibling's

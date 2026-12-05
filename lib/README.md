@@ -265,7 +265,8 @@ block without passing anything to these functions.
 **A caveat that is not visible from the call site:** psycopg's normal cursor fetches the whole result
 before the first `fetchmany` returns, so `get_pg_data_reader` streams from the writer's point of view
 but not from the server's. A server-side cursor — `connection.cursor(name=...)` — would change that,
-and is the thing to reach for if a table ever stops fitting in memory.
+and is the thing to reach for if a table ever stops fitting in memory. It was measured and not taken:
+`DIFFERENCES.md` has the numbers and the three things it costs.
 
 ### `read_sql_query(connection, query, parameter_values=None, enable_exception=False)`, `read_ora_query(...)` and `read_pg_query(...)`
 

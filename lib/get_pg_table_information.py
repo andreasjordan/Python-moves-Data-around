@@ -45,10 +45,6 @@ def get_pg_table_information(
             # first value of the first row and nothing else, so a column of names has to come
             # back as "list". That is also why this one call is written out instead of taking
             # query_params.
-            #
-            # The table type is spelled out rather than matched. The sibling writes
-            # LIKE 'BASE_TABLE', which finds 'BASE TABLE' only because _ is a single-character
-            # wildcard in LIKE - it reads like a typo that happens to work.
             rows = invoke_pg_query(
                 connection=connection,
                 query="""
