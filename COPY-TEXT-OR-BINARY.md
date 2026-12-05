@@ -8,6 +8,9 @@ This page shows the binary alternative next to the text one: the code in both la
 measured, and why text stayed. It exists so that the choice is visible. If you load typed rows in
 volume, binary is three lines away, and the page says what those three lines cost.
 
+Both repositories carry the script that produced the numbers, so you can get them for your own
+machine: `measure/copy_text_or_binary.py` here and `measure/copy_text_or_binary.ps1` in the sibling.
+
 Everything here was measured on 2026-12-05 against the containers of the two repositories
 (`postgis/postgis:18-3.6`), with psycopg 3.3.4 on Python 3.14.6 and Npgsql 10.0.3 on PowerShell 7.7.0.
 The numbers are indicative, not benchmarks.
@@ -16,13 +19,17 @@ The numbers are indicative, not benchmarks.
 
 | | Python, text | Python, binary | PowerShell, text | PowerShell, binary |
 | --- | --- | --- | --- | --- |
-| 12220 rows from SQL Server, three rounds | 588 to 683 ms | 348 to 472 ms | 4203 to 5470 ms | 3303 to 3498 ms |
-| The same rows from Oracle, one round | 692 ms | 585 ms | 10420 ms | 10143 ms |
-| 24 photos, 43.5 MB, into a `BYTEA` column, three rounds | 1772 to 2437 ms | 1777 to 2144 ms | 14619 to 20201 ms | 1570 to 2584 ms |
+| 12220 rows from SQL Server | 270 ms (241 to 278) | 193 ms (176 to 290) | 5808 ms (4578 to 6792) | 3486 ms (2891 to 4040) |
+| The same rows from Oracle | 382 ms (290 to 544) | 389 ms (263 to 418) | 15321 ms (11713 to 16951) | 12726 ms (10696 to 14068) |
+| 24 photos, 43.5 MB, into a `BYTEA` column | 2402 ms (2058 to 2600) | 2249 ms (1913 to 2301) | 16683 ms (15313 to 17773) | 1639 ms (1447 to 2616) |
 
-- **Binary is faster on rows from SQL Server**, by about a third in Python and by a fifth to a third in
-  PowerShell. From Oracle the two formats are closer together.
-- **Binary makes no difference for the photos in Python**, and a large one in PowerShell.
+Each cell is the median of five rounds, with the lowest and the highest round in brackets.
+
+- **In PowerShell binary is clearly faster.** For the rows from SQL Server it takes 3.5 seconds against
+  5.8, and the two ranges do not overlap. For the photos it is ten times faster.
+- **In Python the difference is small.** For the rows from SQL Server binary is ahead in the median, but
+  the ranges overlap, and a second run of the script gave 251 ms against 292. For the rows from Oracle
+  and for the photos there is no difference that stands out from the spread.
 - **Binary needs the type of every target column**, and it needs every value to be of a type the
   driver can write as that column type. Text needs neither: the server parses each value.
 - **A file cannot be loaded in binary without converting every value first.** What `import_pg_table`
@@ -124,6 +131,9 @@ $writer.Dispose()
 In PowerShell the binary version is the shorter one, because the escaping is gone. In Python the text
 version is the shorter one, because psycopg does the escaping itself.
 
+`Complete()` is not optional. A binary writer that is disposed without it stores nothing, and says
+nothing: one row written, no `Complete()`, zero rows in the table.
+
 ## What binary needs, and text does not
 
 ### The type of every column
@@ -190,8 +200,8 @@ store wrong data silently when the types do not match, and this is what that loo
 In the text format a `BYTEA` value travels as hexadecimal text, which is twice the size of the bytes.
 That suggests binary should win clearly for the photos.
 
-In Python it does not: about 2 seconds either way. In PowerShell text takes 15 to 20 seconds and
-binary about 2. The server and the format are the same in both cases, so the format is not what costs
+In Python it does not: a little over 2 seconds either way. In PowerShell text takes about 17 seconds
+and binary under 2. The server and the format are the same in both cases, so the format is not what costs
 the time. That points at the client, where the text is built: `Write-PgTable` creates the hexadecimal
 string and the line around it in script code, for 43.5 MB of photos.
 
@@ -200,8 +210,9 @@ in both repositories.
 
 ## Why text stayed
 
-- **The gain is small where the demos are.** The transfer that notebook 02 shows takes 0.6 seconds in
-  text and 0.4 in binary. In the sibling it is about 4 to 5.5 seconds against about 3.5.
+- **The gain is small in Python.** The transfer that notebook 02 shows takes about 0.27 seconds in text
+  and 0.19 in binary. In the sibling the same transfer saves about two seconds of six, which is real,
+  and was weighed against the next three points.
 - **The importers cannot follow.** `import_pg_table` and `Import-PgTable` hand text from a file to
   `COPY`. With `write_pg_table` in binary, the two functions that load the same database would use two
   formats, and one of them would need the type handling that text makes unnecessary.
@@ -210,9 +221,10 @@ in both repositories.
 - **The failure messages are poor.** `insufficient data left in message` does not say which column, or
   that a type is the problem.
 
-Binary is the better choice when the rows already hold values of the right Python types, the volume
-is large, and a third of the load time matters. Then it is the three lines shown above. The lines are
-few; the condition in front of them is the cost.
+Binary is the better choice when the rows already hold values of the right types and the volume is
+large enough for the difference to matter. In .NET that is the case sooner than in Python, and for
+binary data much sooner. Then it is the few lines shown above. The lines are few; the condition in
+front of them is the cost.
 
 ## How this was measured
 
@@ -222,9 +234,22 @@ few; the condition in front of them is the cost.
 - **The transfers.** A reader on SQL Server or Oracle, streamed into the PostgreSQL table
   `Import_Users`. This is what notebook 02 and the sibling's demo 02 do.
 - **The functions.** Text is the shipped `write_pg_table` and `Write-PgTable`. Binary is a copy of the
-  same function with the lines changed that this page shows. The copies are not in the repositories.
-- **The check.** After every run the content of the table was compared by MD5 over all rows, and the
-  photos one by one by MD5 and length. Text and binary landed the same content every time.
-- **The numbers.** Three rounds where a range is given, and the range is the lowest and the highest
-  round. For the PowerShell runs the log file of PSFramework was switched off, because it adds time
-  that has nothing to do with `COPY`.
+  copy part of the same function, with the lines changed that this page shows. The copy is in the
+  script and not in `lib/`.
+- **The check.** After every round the script prints an MD5 over all rows of the table, and compares
+  the photos with the files byte for byte. Text and binary landed the same content every time.
+- **The numbers.** Every variant runs five times, taking turns with the others, and the script prints
+  the median with the lowest and the highest round. Times move from run to run by more than the
+  difference between the formats in Python, which is why the page gives the range and not only one
+  number. The PowerShell script switches the log file of PSFramework off, because it adds time that has
+  nothing to do with `COPY`.
+
+To run it yourself, start the containers of the repository and then:
+
+```
+python measure/copy_text_or_binary.py          # here, about a minute
+.\measure\copy_text_or_binary.ps1              # in the sibling, about six minutes
+```
+
+Both load `Users.xml` into the `Users` tables of SQL Server and Oracle first and empty them again at
+the end. They create `Measure_*` tables in PostgreSQL and drop them.

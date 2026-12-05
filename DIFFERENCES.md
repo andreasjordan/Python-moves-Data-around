@@ -166,16 +166,19 @@ raw strings is both the fastest path and the least code.
 `(FORMAT BINARY)` and `copy.set_types()`, Npgsql with `BeginBinaryImport`. Neither repository uses it.
 
 **Evidence** — the transfer of notebook 02, `dbo.Users` on SQL Server into `Import_Users`, 12220 rows,
-and the 24 photos of scenario 4, 43.5 MB, into a `BYTEA` column. Three rounds each:
+and the 24 photos of scenario 4, 43.5 MB, into a `BYTEA` column. The median of five rounds, with the
+lowest and the highest round in brackets:
 
 | | Text | Binary |
 | --- | --- | --- |
-| Python, the rows | 588 to 683 ms | 348 to 472 ms |
-| Python, the photos | 1772 to 2437 ms | 1777 to 2144 ms |
-| The sibling, the rows | 4203 to 5470 ms | 3303 to 3498 ms |
-| The sibling, the photos | 14619 to 20201 ms | 1570 to 2584 ms |
+| Python, the rows | 270 ms (241 to 278) | 193 ms (176 to 290) |
+| Python, the photos | 2402 ms (2058 to 2600) | 2249 ms (1913 to 2301) |
+| The sibling, the rows | 5808 ms (4578 to 6792) | 3486 ms (2891 to 4040) |
+| The sibling, the photos | 16683 ms (15313 to 17773) | 1639 ms (1447 to 2616) |
 
-What lands is identical every time, by MD5 over all rows and per photo.
+What lands is identical every time, by MD5 over all rows and byte for byte per photo. The Python
+ranges overlap, and a second run gave 292 ms against 251 for the rows: binary is ahead there, and not
+by much. In the sibling it is clearly ahead.
 
 **What binary costs:** the type of every target column has to be declared. Without that, psycopg sends
 an `int` as the smallest integer type that holds it, and an `id` of 1 does not fit an `INT` column. And
@@ -183,12 +186,13 @@ every value has to be of a fitting Python type: text is refused, and so is a flo
 `import_pg_table` hands the text of a file straight to `COPY`, so it could not follow without a
 converter per column — the mechanism the section above is glad not to need.
 
-**Decision:** text stays, in both repositories. The gain is 0.2 seconds where the demos are, and the
-two functions that load PostgreSQL would otherwise use two formats.
+**Decision:** text stays, in both repositories. The gain is under a tenth of a second where the demos
+are on this side, and the two functions that load PostgreSQL would otherwise use two formats.
 
 **The whole comparison** is in `COPY-TEXT-OR-BINARY.md`: the code of both formats in both languages,
 every case that failed with its message, and how it was measured. It is a page of its own so that
-somebody who needs binary finds it without reading this file.
+somebody who needs binary finds it without reading this file. `measure/copy_text_or_binary.py` is the
+script that produced the numbers, and the sibling has its counterpart.
 
 ### Three lines the sibling needs for SQL Server, and this side does not
 
