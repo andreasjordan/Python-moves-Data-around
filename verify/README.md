@@ -5,8 +5,8 @@ The known-good numbers of `AGENTS.md`, made runnable.
 **This is not a test suite.** No pytest, no framework, no CI, no fixtures and no mocking, and
 `01_setup.ps1` does not call any of it. These are plain scripts that drive the shipped `lib/`
 functions against the live containers and print `PASS` or `FAIL` per fact. The sibling repository has
-the same folder with the same six scenarios, so a number that changes on one side can be checked on
-the other.
+the same folder with the same six scenarios and the same `lib_grid`, so a number that changes on one
+side can be checked on the other.
 
 ## Why this folder exists
 
@@ -25,7 +25,7 @@ Everything needs the containers up — `start_demo.ps1`, or `04_docker_compose.s
 and must not sit in an interactive shell.
 
 ```
-python verify/invoke_verify.py                          # everything, ten to fifteen minutes
+python verify/invoke_verify.py                          # everything, about three minutes
 python verify/invoke_verify.py --only 06                # one scenario
 python verify/invoke_verify.py --report-folder C:\tmp\v # a report file per script
 ```
@@ -42,15 +42,15 @@ logging, so the `lib/` messages are dropped and a run prints only its own `PASS`
 `configure_logging` from `demo/` if you need to see what a function did.
 
 **Why a report file exists at all:** a caller that redirects stdout may see nothing until the process
-exits. `--report-path` writes with `buffering=1`, which matters for the two scripts that take minutes.
+exits. `--report-path` writes with `buffering=1`, which matters when a run is watched from another window.
 
 ## What each script covers
 
 | Script | Reproduces | Notes |
 | --- | --- | --- |
 | `01_timesheets.py` | 94 rows from three `Department*.xlsx`, 3 departments, 4 people | Seconds. SQL Server only. |
-| `02_stackexchange.py` | `Users.xml` 12220 rows, 12179 with real milliseconds, 0 of 12220 differing on either timestamp column on all three providers with no tolerance | Minutes, mostly Oracle. Also covers `column_map` through Badges. |
-| `03_geodata.py` | `countries.geojson` 14643643 bytes / 258 features, PostGIS 258/258 with 0 invalid | Minutes. The Oracle read-back is reported, **not** asserted — see below. |
+| `02_stackexchange.py` | `Users.xml` 12220 rows, 12179 with real milliseconds, 0 of 12220 differing on either timestamp column on all three providers with no tolerance | Half a minute. Also covers `column_map` through Badges. |
+| `03_geodata.py` | `countries.geojson` 14643643 bytes / 258 features, PostGIS 258/258 with 0 invalid | About a minute. The Oracle read-back is reported, **not** asserted — see below. |
 | `04_photoservice.py` | 24 images, 43.5 MB, byte-identical by MD5 and length; the transfer's first pass carrying the backlog | Needs the shop running. |
 | `05_projectstatus.py` | 9 rows → 8 after the heading → 4 rejected for 4 named reasons → 5 land after the colour retry → 3 handed back | Seconds. The only fully deterministic scenario. |
 | `06_eventstreaming.py` | The five `kfk` functions, `auto.offset.reset` three ways, one application generation on the topic, whole-millisecond timestamps, and the replay compared to PostgreSQL column by column | **Stops and starts the shop** — see below. |

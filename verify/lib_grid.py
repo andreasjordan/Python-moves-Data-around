@@ -249,11 +249,23 @@ def run_provider(provider, folder):
         fact(f"{label} information: the row count is 5", one is not None and int(one["Rows"].iloc[0]) == 5,
              f"{None if one is None else one['Rows'].iloc[0]}")
 
+        # Greater than zero and not merely present: a table with five rows in it occupies something,
+        # and 0 is what a size query answers when it has not found the table. The sibling's Oracle
+        # function answered exactly that until it folded the name.
         size_column = provider["size_column"]
-        fact(f"{label} information: {size_column} is a non-negative integer",
-             one is not None and int(one[size_column].iloc[0]) >= 0,
+        fact(f"{label} information: {size_column} is greater than zero",
+             one is not None and int(one[size_column].iloc[0]) > 0,
              f"{size_column} = {None if one is None else one[size_column].iloc[0]}")
         line(f"      .. {label}: {None if one is None else one.to_dict('records')}")
+
+        # Each database folds an unquoted name its own way, and a size query that looks the name up
+        # in the catalog has to fold it the same way or it finds nothing and says 0.
+        spellings = {}
+        for spelling in (TABLE, TABLE.lower(), TABLE.upper()):
+            answer = provider["information"](connection=connection, table=spelling, enable_exception=True)
+            spellings[spelling] = int(answer[size_column].iloc[0])
+        fact(f"{label} information: {size_column} does not depend on how the name is spelled",
+             len(set(spellings.values())) == 1, ", ".join(f"{k} = {v}" for k, v in spellings.items()))
 
         # Listing every table: an empty frame is the failure mode to catch, because a broken catalog
         # query returns nothing at all and every per-table check above would still pass.

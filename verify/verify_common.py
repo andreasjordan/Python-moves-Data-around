@@ -21,8 +21,7 @@ def start_verify(name, report_path=None):
     _state["failed"] = 0
 
     # A report file is optional. It exists because a caller that redirects stdout sees nothing until
-    # the process exits, and the StackExchange and Geodata runs take minutes. buffering=1 is the
-    # whole point.
+    # the process exits, and the Geodata run takes about a minute. buffering=1 is the whole point.
     if report_path:
         # noqa on SIM115: the writer has to outlive this function - complete_verify() closes
         # it - so there is no "with" block to put it in.

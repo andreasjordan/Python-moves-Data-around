@@ -3,8 +3,8 @@
 Each script is started as its own process, because they end in complete_verify(), which calls
 sys.exit() - importing them would end this one at the first summary.
 
-The whole run takes something like ten to fifteen minutes, most of it Oracle: 12220 rows in
-02_stackexchange and 258 geometries one at a time in 03_geodata.
+The whole run takes about three minutes. The longest script is 03_geodata, with 258 geometries one at
+a time, at about a minute.
 """
 
 import argparse
@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 parser = argparse.ArgumentParser()
-# A substring of the script name, so --only 06 or --only kafka runs just that one
+# A substring of the script name, so --only 06 or --only lib runs just that one
 parser.add_argument("--only")
 # Where the per-script reports go. Each gets <name>.txt, written with buffering=1 so that a long run
 # can be watched from another window.

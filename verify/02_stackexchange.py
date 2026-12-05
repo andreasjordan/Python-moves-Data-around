@@ -11,7 +11,7 @@ Needs SQL Server, PostgreSQL and Oracle running. Uses the shipped Users and Badg
 copies, because the DATETIME2(3) and TIMESTAMP(3) column types are part of what is being checked, and
 truncates them again at the end.
 
-Takes several minutes, mostly Oracle. Pass --report-path to watch it while it runs.
+Takes about half a minute. Pass --report-path to watch it while it runs.
 """
 
 import argparse
