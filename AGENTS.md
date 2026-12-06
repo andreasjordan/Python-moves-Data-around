@@ -298,7 +298,9 @@ Do not wait to be asked.
 **Nothing enumerates the packages except `requirements.txt`**: `README.md` prints the `pip install -r`
 command rather than a list, and the `Loading model` section below points here. **Do not reintroduce a
 second copy of the list anywhere**, however convenient it looks — two lists have drifted apart twice
-already.
+already. The one exception is `VERSIONS.md`, which names every package with the version that was
+tested: it is a dated snapshot that nothing installs from, and a package missing there is found at its
+next refresh.
 
 ## The sample data on disk
 
@@ -400,6 +402,7 @@ and are imported.
 | `DIFFERENCES.md` | Why the port looks the way it does, including the rejected alternatives. |
 | `COPY-TEXT-OR-BINARY.md` | The one alternative that got a page of its own: `COPY` in its binary format next to the text format both repositories use, with the code in Python and in PowerShell, what was measured and why text stayed. It is written for a reader who knows psycopg and not this repository, so keep it readable on its own. `DIFFERENCES.md` has the decision in short. |
 | `measure/` | `copy_text_or_binary.py`, the script behind that page: text `COPY` as shipped against binary `COPY`, five rounds each, plus the probe that shows which type psycopg sends when none is declared. It holds a binary version of the loop of `write_pg_table` that is deliberately **not** in `lib/` — the decision was text, so do not move it there. **Not a verify script**: it prints times and asserts nothing, and `invoke_verify.py` does not run it. Needs the containers up, about a minute. The sibling has the same script as `copy_text_or_binary.ps1`. When either changes, the numbers on the page are the ones to check. |
+| `VERSIONS.md` | Every version in the lab — where it is decided, which one was tested, what is newer upstream and what was decided about it — as a dated snapshot to plan the next upgrade by. Its infrastructure section is the same text in the sibling's, so refresh both in one session. **When a version changes in `requirements.txt`, `docker/docker-compose.yaml` or a setup script, change it there in the same commit.** |
 | `SIBLING-FINDINGS.md` | The cross-repository work queue. Currently empty. |
 
 ## The lib/ naming grid

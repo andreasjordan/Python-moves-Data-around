@@ -1561,6 +1561,16 @@ anywhere**, on Windows or in WSL2. Since the lab moved to Oracle 26ai it connect
 PostgreSQL: the sibling installs no Oracle client either, because `Import-OraLibrary` downloads
 `Oracle.ManagedDataAccess.Core`, a managed driver, and its setup installs nothing else for Oracle.
 
+**Since 2026-12-06 the sibling pins its drivers, and Python does not.** Each `Import-*Library` names
+the version it downloads, because the function takes its DLL from a folder named after a target
+framework, and that folder can go with a new major: Microsoft.Extensions.Logging.Abstractions 11 has
+no `lib/net9.0` since 2026-11-10, and Npgsql 11 has nothing but `lib/net10.0` since 2026-11-20. From
+2026-11-10 on, the setup of a fresh clone of the sibling printed a warning and went on without the
+PostgreSQL driver, while every machine that already had the DLLs worked on. pip cannot fail that way: it picks the wheel that fits the interpreter
+and skips a release whose `Requires-Python` rules the interpreter out. So `requirements.txt` stays
+unpinned, as decided under *The half of the setup nothing checked*, and `VERSIONS.md` records which
+versions were tested instead.
+
 ### Where the runtime lives
 
 **The sibling:** `Install-Module -Scope AllUsers` puts the modules in

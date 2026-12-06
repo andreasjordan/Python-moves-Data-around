@@ -185,7 +185,8 @@ repository; only the PhotoService application and its service in the compose fil
 
 These containers are used: SQL Server 2025, Oracle AI Database 26ai Free, PostgreSQL with
 PostGIS, pgAdmin, MongoDB, Redpanda with its console, and one running the PhotoService application.
-The exact image versions are pinned in `docker/docker-compose.yaml`.
+The exact image versions are pinned in `docker/docker-compose.yaml`, and `VERSIONS.md` lists every
+version in the lab, what is newer and what was decided about it.
 
 The PhotoService container is the shop that keeps inventing customers and orders. It is the source of
 the data that the PhotoService and event streaming demos move, so both of those need it running — and
