@@ -15,7 +15,8 @@ Everything here was measured on 2026-12-05 against the containers of the two rep
 (`postgis/postgis:18-3.6`), with psycopg 3.3.4 on Python 3.14.6 and Npgsql 10.0.3 on PowerShell 7.7.0.
 The rows from Oracle came out of Oracle AI Database 26ai Free 23.26.4, through python-oracledb 4.0.2
 and Oracle.ManagedDataAccess 23.26.401. That line of the table is from a later run than the other two,
-made after the lab had moved to that release.
+made after the lab had moved to that release. Its two PowerShell cells are from 2026-12-06, after the
+sibling had begun to fetch a CLOB with its row.
 The numbers are indicative, not benchmarks.
 
 ## The short version
@@ -23,7 +24,7 @@ The numbers are indicative, not benchmarks.
 | | Python, text | Python, binary | PowerShell, text | PowerShell, binary |
 | --- | --- | --- | --- | --- |
 | 12220 rows from SQL Server | 270 ms (241 to 278) | 193 ms (176 to 290) | 5808 ms (4578 to 6792) | 3486 ms (2891 to 4040) |
-| The same rows from Oracle | 626 ms (538 to 681) | 477 ms (451 to 547) | 15742 ms (13168 to 18205) | 15934 ms (11492 to 17962) |
+| The same rows from Oracle | 626 ms (538 to 681) | 477 ms (451 to 547) | 5890 ms (4824 to 8407) | 3953 ms (3605 to 4121) |
 | 24 photos, 43.5 MB, into a `BYTEA` column | 2402 ms (2058 to 2600) | 2249 ms (1913 to 2301) | 16683 ms (15313 to 17773) | 1639 ms (1447 to 2616) |
 
 Each cell is the median of five rounds, with the lowest and the highest round in brackets.
@@ -31,8 +32,11 @@ Each cell is the median of five rounds, with the lowest and the highest round in
 - **In PowerShell binary is faster, and for binary data by far.** For the rows from SQL Server it
   takes 3.5 seconds against 5.8. Two later runs of the script gave 2.8 against 4.4 and 4.3 against
   5.7: between 1.4 and 2.3 seconds ahead every time, with ranges that overlapped in the two later runs.
-  For the rows from Oracle there is no gain to rely on: 15.9 seconds against 15.7 in the run shown,
-  11.1 against 14.0 in the next. For the photos binary is ten times faster.
+  For the rows from Oracle it is the same picture: 4.0 seconds against 5.9 in the run shown, and 3.5
+  against 4.9 in the next, where the ranges overlapped. Until 2026-12-06 the sibling's reader fetched
+  every text of the long column in a round trip of its own. That transfer took 14 to 16 seconds in
+  text then, and binary showed no gain to rely on: 15.9 seconds against 15.7, and 11.1 against 14.0.
+  For the photos binary is ten times faster.
 - **In Python the difference is small.** For the rows from SQL Server binary is ahead in the median, but
   the ranges overlap, and a second run of the script gave 251 ms against 292. Of two later runs one
   had text ahead, 287 ms against 321, and the other binary, 379 against 433. For the rows from Oracle
@@ -256,7 +260,7 @@ To run it yourself, start the containers of the repository and then:
 
 ```
 python measure/copy_text_or_binary.py          # here, about a minute
-.\measure\copy_text_or_binary.ps1              # in the sibling, about six minutes
+.\measure\copy_text_or_binary.ps1              # in the sibling, about four minutes
 ```
 
 Both load `Users.xml` into the `Users` tables of SQL Server and Oracle first and empty them again at
