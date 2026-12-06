@@ -176,8 +176,8 @@ because `Connect-OraInstance` has none either — for Oracle the service name is
 so this is called with `127.0.0.1/FREEPDB1`. `as_sysdba` is the port of `-AsSysdba`; no demo uses it.
 
 `oracledb` runs in **thin mode**, which speaks the Oracle network protocol itself, so no Oracle
-Instant Client is installed anywhere in this repository. That is a bigger simplification than the
-`Import-OraLibrary` DLL download it replaces.
+Instant Client is installed anywhere in this repository. The sibling installs none either: its
+`Import-OraLibrary` downloads a managed driver, and that download is what `pip install` replaces.
 
 Two things this function does that its siblings do not:
 
@@ -376,8 +376,8 @@ switch: a `MongoClient` is a connection pool whether you ask for one or not.
 Inserts a list of dicts into `collection` with `insert_many`, in batches of `batch_size`, logging
 documents done, percentage and documents/sec.
 
-**The shortest of the five write functions, and for one reason:** there is no target schema. The other
-four begin by asking the target for its columns and matching the source against them case
+**The shortest of the five write functions, and for one reason:** there is no target schema. The three
+table writers begin by asking the target for its columns and matching the source against them case
 insensitively. A collection has no columns, so there is nothing to ask and nothing to match — the
 documents go in as they were handed over, and whoever built them decided what type each value has.
 That is why `demo/02_stackexchange.ipynb` builds the dicts in the open, exactly as the sibling does.
@@ -385,9 +385,10 @@ That is why `demo/02_stackexchange.ipynb` builds the dicts in the open, exactly 
 `truncate_collection=True` drops the collection, and the first insert creates it again — MongoDB has
 no `TRUNCATE`, and this is what the sibling does too.
 
-`data` is a list of dicts rather than a DataFrame, which is the one place the five write functions
-disagree. `Write-MdbCollection` takes an array of `PSCustomObject`, and a document is a dict, so this
-keeps both sides recognisable. There is no `data_reader` branch: nothing streams into MongoDB yet.
+`data` is a list of dicts rather than a DataFrame, as it is in `write_kfk_topic`: the three table
+writers take a DataFrame. `Write-MdbCollection` takes an array of `PSCustomObject`, and a document is
+a dict, so this keeps both sides recognisable. There is no `data_reader` branch: nothing streams into
+MongoDB yet.
 
 Three parameters of the sibling are missing. `-Convert`, `-Id` and `-Property` are options of
 `Add-MdbcData` that shape the documents on the way in; here the caller shapes the dicts instead, which
@@ -500,8 +501,8 @@ than `list_topics(topic=...)`, which would create the very topic it is checking 
 ## Gaps in the grid
 
 The names are fixed by the naming grid, so the empty cells are worth writing down before anyone invents
-a different name for them. **✔** marks what exists, a bare name is a cell that could still be filled,
-and **—** is a cell that makes no sense for that provider:
+a different name for them. **✔** marks what exists and **—** is a cell that makes no sense for that
+provider:
 
 | Family | SQL Server | Oracle | PostgreSQL | MongoDB | Kafka |
 | --- | --- | --- | --- | --- | --- |
@@ -537,8 +538,8 @@ and `Import-KfkLibrary`, which download the drivers from nuget.org. In Python th
 `pip install`ed by `03_python_setup.sh` (`oracledb`, `psycopg`, `pymongo`, `confluent-kafka`), so those
 cells of the grid disappear — and the Kafka one is the widest gap of the three, because the wheel here
 carries the native librdkafka while over there it is a second package that has to be put in the right
-directory, per platform. For Oracle it saved more than the download: `oracledb` in thin mode needs no
-Oracle Instant Client at all.
+directory, per platform. For Oracle the download is all it saved: `oracledb` in thin mode needs no
+Oracle Instant Client, and the sibling's managed driver needs none either.
 
 **The Drop row is where the two providers disagree about how much work a drop is**, and both cells are
 now functions. `remove_mdb_collection` is a single pymongo call; `remove_kfk_topic` is an admin client, a

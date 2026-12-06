@@ -203,7 +203,7 @@ now has a line in `lib/` to prevent it.
   `SqlBulkCopy` and `OracleBulkCopy` reads a text in `DataTable.Locale`, so under de-DE the text
   `9876.54` landed as `987654`. It is set to the invariant culture now.
 - **A `Double` is not the `Decimal` it prints as.** On PowerShell 7.7, which runs on .NET 11, `25.9`
-  converts to `25.89999999999999857891452848`, and `SqlBulkCopy` cuts that off at the scale of the
+  converts to `25.899999999999998578914528480`, and `SqlBulkCopy` cuts that off at the scale of the
   column where an `INSERT` would round. The replay of demo 06 stored a wrong price for 5219 of 6230
   order lines. `Write-SqlTable` and `Import-SqlTable` hand such a value over as its text.
 - **A `DateTime` parameter was bound as the old `DATETIME`**, which counts in 1/300 of a second. The
@@ -1416,14 +1416,14 @@ mean "it worked".
 **Python:** the same, and for once the port is *shorter* rather than different. The XML rows are
 already dicts, so the `[PSCustomObject]@{ … }` block becomes a dict literal and nothing else changes.
 
-**The interesting part is what is absent.** Every other write function in `lib/` starts by asking the
-target for its columns. That is where the converters come from for SQL Server, where the two
+**The interesting part is what is absent.** Each of the three table writers in `lib/` starts by asking
+the target for its columns. That is where the converters come from for SQL Server, where the two
 `TIMESTAMP` declarations come from for Oracle, and what `COPY` makes unnecessary for PostgreSQL. A
 collection has no columns, so `write_mdb_collection` has nothing to ask and no converter table.
 
 **Decision:** the conversion lives in the notebook, in the open, where the sibling also keeps it.
 
-**Rejected:** accepting a DataFrame like the other four write functions and inserting
+**Rejected:** accepting a DataFrame like the three table writers and inserting
 `to_dict("records")`. It would move the typing into pandas dtypes and then need `NaN` turned back into
 `None` and `Id` renamed to `_id` inside the function — more machinery to hide a thing worth showing.
 
@@ -1557,9 +1557,9 @@ Oracle network protocol itself. It connected to `127.0.0.1/XEPDB1` and reported
 anywhere**, on Windows or in WSL2. Since the lab moved to Oracle 26ai it connects to
 `127.0.0.1/FREEPDB1` the same way, and `verify/` passes from Windows with nothing else installed.
 
-**Decision:** `pip install oracledb` and nothing else. This is the larger simplification of the two:
-`Import-PgLibrary` replaces a DLL download with a pip install, but `Import-OraLibrary` also implies a
-client installation that disappears completely.
+**Decision:** `pip install oracledb` and nothing else. What it replaces is a DLL download, as for
+PostgreSQL: the sibling installs no Oracle client either, because `Import-OraLibrary` downloads
+`Oracle.ManagedDataAccess.Core`, a managed driver, and its setup installs nothing else for Oracle.
 
 ### Where the runtime lives
 
@@ -1630,7 +1630,7 @@ seconds after WSL2 boots. `04` runs `service docker start` and polls `docker inf
 
 ### The one password, in fifteen files
 
-`Passw0rd!` appears 22 times across 15 files in `docker/`, and `.env` feeds four container environment
+`Passw0rd!` appeared 22 times across 15 files in `docker/`, and `.env` feeds four container environment
 variables. `sqlserver-init.sh` had it as a literal six times, in a container that already has
 `MSSQL_SA_PASSWORD` in its environment, and `04_docker_compose.sh` had it three more times. Changing
 `.env` would have broken the setup in places that look unrelated to it.
@@ -1641,7 +1641,8 @@ variables. `sqlserver-init.sh` had it as a literal six times, in a container tha
 **Not changed, deliberately:** the `CREATE USER` statements in `sqlserver-*.sql`, `oracle-*.sql`,
 `postgres-*.sql` and `mongo-init.js`. Making those interpolate means an entrypoint that rewrites SQL
 before running it, and the visible password is part of the teaching. `README.md` states which files
-still hold the literal instead of implying there is one place.
+still hold the literal instead of implying there is one place. On 2026-12-06 `docker/` holds it 17
+times in 14 files.
 
 ### The half of the setup nothing checked
 

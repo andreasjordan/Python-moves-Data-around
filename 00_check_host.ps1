@@ -7,9 +7,9 @@
 # step of the setup happens to need it.
 #
 # It has no dependencies, deliberately. It runs before anything is guaranteed to be there, so it
-# imports no module, calls no lib/ function and prints with Write-Host. It is the one PowerShell
-# file in this repository besides 01_setup.ps1 and 07_check_ports.ps1, for the same reason as those
-# two: Windows is what starts it.
+# imports no module, calls no lib/ function and prints with Write-Host. It is one of the four
+# PowerShell files in this repository, next to 01_setup.ps1, 07_check_ports.ps1 and start_demo.ps1,
+# and for the same reason as those three: Windows is what starts it.
 #
 # 01_setup.ps1 runs it first and stops when it reports anything. It is read-only, so like
 # 07_check_ports.ps1 it is also safe to run on its own at any time.
