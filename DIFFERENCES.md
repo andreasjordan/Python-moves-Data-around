@@ -390,8 +390,11 @@ correct.
 
 ### A CLOB is a handle, and it prints like a string
 
-**The sibling:** an `AboutMe` read through `OracleDataReader` is a `string`. Nothing in the sibling
-mentions LOBs.
+**The sibling:** an `AboutMe` read through `OracleDataReader` is a `string`, whatever is set. What
+the sibling has to set is when that text travels: left alone, ODP.NET fetches every CLOB and BLOB in
+a round trip of its own, at the moment the value is asked for. Since 2026-12-06 `Get-OraDataReader`,
+`Read-OraQuery` and `Export-OraTable` set `InitialLOBFetchSize = -1` on their command, so that it
+comes with its row. The numbers are at the end of this entry.
 
 **Python:** by default `oracledb` returns a `CLOB` as a `LOB` object — a lazy handle that has to be
 read separately. `oracledb.defaults.fetch_lobs = False` asks for strings instead, and that default is
@@ -419,6 +422,31 @@ forgotten in.
 **Why it matters:** a DataFrame full of LOB handles *looks* right on a projector, because a LOB
 renders as its own content. It displays perfectly and then fails the moment the data leaves Python for
 another database — which is the entire point of this demo.
+
+**The sibling's side of it, measured on 2026-12-05 and 2026-12-06:** the 12220 rows of `Users`, of
+which 5458 hold a text in `AboutMe`, read by a data reader of Oracle.ManagedDataAccess 23.26.401
+from Oracle 26ai. The round trips are the server's own count for the reading session,
+`SQL*Net roundtrips to/from client` in `v$sesstat`, and they were the same in every round:
+
+| | Round trips |
+| --- | --- |
+| `InitialLOBFetchSize` left at 0, the default | 5542 — 84 for the rows, and one for every text |
+| `InitialLOBFetchSize = -1` | 84 |
+| `InitialLOBFetchSize = 32767` | 1529 — a size counts into the row, so fewer rows come per fetch |
+| `OracleDataAdapter.Fill`, with the default | 84 — which is why `Invoke-OraQuery` has no such line |
+| `get_ora_data_reader` here, at an `arraysize` of 100 | 123 to 125 |
+
+A round trip costs 1 to 2 milliseconds in the lab. The transfer of these rows into PostgreSQL, which
+both demos show, took 15.7 and 14.0 seconds in the sibling before the line and 5.9 and 4.9 seconds
+with it, where the same rows from SQL Server took 5.1 and 4.6. What lands is the same as before, by
+MD5 over all rows. `COPY-TEXT-OR-BINARY.md` has these numbers next to the ones of this side.
+
+**What stays different** is where the line lives and what it decides. Here it is one line for the
+whole driver, and it decides which type arrives: without it the transfer fails, with the message in
+the table above. In the sibling it is one line per command, in three functions, because ODP.NET has
+the setting nowhere else — and it decides only the time. Without it nothing fails and every value is
+the same. So the sibling's `verify/lib_grid.ps1` asks the server for the round trips, through a
+second connection as SYSDBA, and `lib_grid.py` has no such block.
 
 ### A read opens a transaction nobody asked for
 
