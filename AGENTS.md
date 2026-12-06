@@ -722,7 +722,8 @@ shipped functions and agreed on every one:
 | `countries.geojson` | 14643643 bytes, **258** features; PostGIS converts 258/258 with 0 invalid |
 | Oracle `TO_WKTGEOMETRY` | **258 of 258** come back as WKT, and all **1096944** numbers in them equal the numbers that were sent. On Express Edition 21c the same call failed with `ORA-13199` for 8 to 77 of the rows, a different set in every session; `DIFFERENCES.md` has that investigation. If a failure count ever shows up again, ask first which image is running |
 | ProjectStatus | 9 rows after `dropna`, **8** after the `NEW PROJECTS:` heading is skipped, 4 rejected for 4 distinct reasons (`Late july 2026` in a `DATETIME2`, a 79-character `Status` against a `VARCHAR(50)`, `DarkRed` against the `Color` CHECK constraint, and `unknown` in an `INT`), 5 land after the colour retry, 3 handed back |
-| PhotoService photos | **24** images, **43.5 MB** — and check they are not `None` first, because the `photo` rows exist with a `NULL` image until scenario 4's first section loads them |
+| PhotoService photos | **24** images, **43.5 MB**, byte-identical by MD5 and length — and check they are not `None` first, because the `photo` rows exist with a `NULL` image until scenario 4's first section loads them |
+| PhotoService transfer | The first pass carries the backlog and the later passes are cheaper. **The shape is the fact, not the times**: they depend on how long the shop has been running, so `verify/04_photoservice.py` asserts the shape and prints the milliseconds |
 
 ## Style
 
