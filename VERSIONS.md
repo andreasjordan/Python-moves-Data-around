@@ -6,34 +6,46 @@ next upgrade, refreshed by hand now and then — **a dated snapshot, not an inst
 installs stays where it is: `requirements.txt`, `docker/docker-compose.yaml` and the setup scripts.
 When one of those changes a version, this page changes in the same commit.
 
-**Last refreshed: 2026-12-06**, on the owner's machine, Windows 11 with WSL2. On that day `verify/`
-passed in both repositories, run from Windows against the lab. It does not run inside WSL2, so for
-that side *Tested* means installed; the setup's `06_test_connections` checks it at its next run.
+## Verification on 2026-12-31
+
+Both labs ran in turn on Windows 11 against containers in the same Ubuntu distribution.
+Each Windows run covered all seven scripts in [verify/](verify/README.md). The additional WSL2
+runs used the same databases. The event streaming scripts call `wsl` from Windows to control
+the shop.
+
+| Repository | Full run on Windows | Additional checks in WSL2 |
+| --- | --- | --- |
+| PowerShell | 7.6.11 · 234/234 | 7.7.1 · 125/125 in `lib_grid.ps1` |
+| Python | 3.15.3 · 194/194 | 3.14.11 · 160/160 in scenarios 01–05 and `lib_grid.py` |
+
+Both connection checks passed on Windows and in WSL2. The counts cover the verification
+scripts. The interactive demos were not run.
 
 ## How to read it
 
-- **Set in** is where the version is decided. **Pinned** means a file names the exact version.
-  Everything else floats, and the entry says how: **with apt** moves on every run of the setup,
-  **first install** takes the newest on the day it is installed and then stays, **yours** is whatever
-  the machine has. A fresh clone gets a floating version that nobody has tested.
-- **Tested** is what was installed on the date above unless the row gives a later date.
-- **Newest in line** keeps the major version — a patch or a CU, usually cheap. **Newest** is the newest
-  release there is, which is what an upgrade weekend is for.
-- **Decision** is *stays* with the reason, *update*, or *open* while nobody has decided. Where a
-  floating version will move by itself, it says when.
+- **Set in** identifies the source. A pin selects a release or release line. **With apt** uses
+  Ubuntu's configured repositories. **First install** keeps the existing installation on a
+  rerun. **Yours** means the setup expects it on the host.
+- **Tested** records the environment used for the runs above. Where a package and a loaded
+  library differ, the notes give both versions.
+- **Newest in line** follows the selected release line or package channel. **Newest** includes
+  later stable lines (LTS for Ubuntu). These columns record availability on 2026-12-31.
+- **Decision** records what to keep or change. Open upgrades and the checks they need are
+  described below.
 
 ## Infrastructure — the same in both repositories
 
-This section is the same text in the sibling's `VERSIONS.md`. The two stacks run the same images on
-one WSL2 and are compared side by side, so refresh it in a session that has both repositories open.
+The stacks share the services below. Each repository has its own volumes and photoservice.
+Stop one stack before starting the other because they publish the same ports.
 
 | What | Set in | Tested | Newest in line | Newest | Decision |
 | --- | --- | --- | --- | --- | --- |
-| WSL | yours | 2.7.3.0, kernel 6.6.114.1 | 2.7.14 | 3.0.5 | open |
-| Ubuntu in WSL2 | yours; `00_check_host.ps1` suggests 24.04 | 24.04.4 LTS | 24.04.5 | 26.04.1 LTS | open |
-| Docker Engine | with apt, `02_wsl2_setup.sh` | 29.7.2 | 29.10.1 | 29.10.1 | moves with the next setup run |
-| Docker Compose | with apt, `02_wsl2_setup.sh` | 5.4.0 | 5.8.1 | 5.8.1 | moves with the next setup run |
-| 7-Zip in WSL2 | with apt, `02_wsl2_setup.sh` | 23.01 | 23.01 | 26.06 | follows Ubuntu, which ships 23.01 |
+| WSL | yours | 3.0.5.0, kernel 6.18.58.1 | 3.0.5 | the same | keep the tested host version |
+| Ubuntu in WSL2 | yours, `00_check_host.ps1` suggests 24.04 | 24.04.5 LTS | 24.04.5 | 26.04.1 LTS | keep 24.04 pending a separate setup test |
+| Docker Engine | with apt, `02_wsl2_setup.sh` | 29.10.2 | 29.10.2 | the same | follow the Docker apt repository |
+| Docker Compose | with apt, `02_wsl2_setup.sh` | 5.8.1 | 5.8.1 | the same | follow the Docker apt repository |
+| Docker Buildx | with apt, explicitly installed by the PowerShell setup | 0.39.1 | 0.39.1 | the same | needed to build the PowerShell shop |
+| 7-Zip in WSL2 | with apt, `p7zip-full` provides `7za` via `7zip` | 23.01 | 23.01 | 26.07 | keep Ubuntu's package for sample extraction |
 | SQL Server | pinned, `2025-CU11-GDR1-ubuntu-24.04` | 17.0.5075.4, CU11 + GDR | 17.0.5075.4 | the same | updated 2026-12-31 ([KB5133577](https://learn.microsoft.com/en-us/troubleshoot/sql/releases/sqlserver-2025/build-versions)) |
 | Oracle AI Database Free | pinned, `23.26.4.0` | 23.26.4.0 | 23.26.4.0 | 23.26.4.0 | stays: the newest, moved from Express Edition 21c on 2026-12-05 |
 | PostgreSQL with PostGIS | `postgis/postgis:18-3.7` pins both release lines, patch versions float | PostgreSQL 18.7, PostGIS 3.7.0 | PostgreSQL 18.7, PostGIS 3.7.0 | PostgreSQL 19.0, as `19-3.7` | stay on PostgreSQL 18, updated 2026-12-31 |
@@ -41,6 +53,15 @@ one WSL2 and are compared side by side, so refresh it in a session that has both
 | MongoDB | pinned, `7.0.50` | 7.0.50 | 7.0.50 | 9.0.9 | updated 2026-12-31 within 7.0, supported until 2027-08-31 |
 | Redpanda | pinned, `v26.3.2` | 26.3.2 | 26.3.2 | the same | updated 2026-12-31 |
 | Redpanda Console | pinned, `v3.15.0` | 3.15.0 | 3.15.0 | the same | updated 2026-12-31 |
+
+### Open upgrades
+
+- **Ubuntu 26.04 LTS** needs a separate distribution to check both setups, the Microsoft
+  packages and Docker without disturbing the shared 24.04 installation.
+- **PostgreSQL 19** needs a fresh volume. Check the initialization scripts and geometry
+  round trips with PostGIS before moving both labs.
+- **MongoDB** stays on 7.0 for now. Choose a successor before 2027-08-31 and test a fresh
+  volume with both Mdbc and PyMongo. The newest image alone does not establish compatibility.
 
 ### Before changing the infrastructure
 
@@ -77,18 +98,20 @@ one WSL2 and are compared side by side, so refresh it in a session that has both
 | Python in WSL2 | pinned, `02_wsl2_setup.sh`, compiled by pyenv | 3.14.11 | 3.14.11 | 3.15.3 | updated within 3.14 on 2026-12-31 |
 | pyenv | first install, `02_wsl2_setup.sh` | 2.9.1 | 2.9.1 | the same | installed 2026-12-31 alongside PowerShell in Ubuntu 24.04 |
 | Python in the photoservice container | pinned to the minor, `python:3.13-slim`; the patch moves when the image is pulled again | 3.13.18 | 3.13.18 | 3.15.3 | stay on 3.13, checked 2026-12-31 |
-| pip | yours on Windows; upgraded by every run of `03_python_setup.sh` in WSL2 | 26.3 on Windows, 26.3.1 in WSL2 | 26.3.1 | the same | checked 2026-12-31 |
+| pip | yours on Windows, upgraded by `03_python_setup.sh` in WSL2, bundled in the shop image | 26.3 on Windows, 26.3.1 in WSL2, 26.2.2 in the shop | 26.3.1 | the same | checked 2026-12-31 |
 | Microsoft ODBC Driver 18 for SQL Server | with apt in WSL2, `02_wsl2_setup.sh`; yours on Windows | 18.7.1.1 on Windows, 18.7.2.1 in WSL2 | 18.7.1.1 on Windows, 18.7.2.1 on Linux | the same | checked 2026-12-31 |
 | ruff | yours; the static check in `AGENTS.md`, not installed by the setup | 0.17.8 | 0.17.8 | the same | checked 2026-12-31 |
 
-Nothing in `requirements.txt` is pinned, and that is deliberate — `DIFFERENCES.md` has the decision.
-So for the packages *Tested* is the column that says something, and it differs between the three
-places they are installed. On Windows they are yours, from `requirements-windows.txt`. In WSL2,
-`03_python_setup.sh` installs them once and does not upgrade them. The photoservice container installs
-its own four from the `command:` in `docker/docker-compose.yaml`, on every start but without
-`--upgrade`, so it keeps what it got when the container was created. The table below records
-the versions found on 2026-12-31. The Windows notebook kernel used the same Python 3.15.3
-environment as the Windows verification scripts.
+### Python packages
+
+The [requirements](requirements.txt) are deliberately unpinned. Windows uses
+[requirements-windows.txt](requirements-windows.txt), which adds Notebook. The WSL2 setup
+installs missing requirements into the selected pyenv interpreter. The shop runs pip on
+each start without `--upgrade`, so a restart can retain older packages.
+
+The first three version columns record imports on Windows and in WSL2 and the package
+inventory of the running shop. A dash means the environment does not use that package.
+All three environments passed `python -m pip check`.
 
 | Package | Windows | WSL2 | photoservice container | Newest | Decision |
 | --- | --- | --- | --- | --- | --- |
@@ -101,6 +124,38 @@ environment as the Windows verification scripts.
 | confluent-kafka | 2.16.2 | 2.16.2 | 2.16.2 | 2.16.2 | stays |
 | notebook | 7.7.0 | — | — | 7.7.0 | stays |
 
+Windows and WSL2 both used the binary implementation of psycopg and Thin mode in oracledb.
+On both hosts `confluent_kafka.version()` reported 2.16.2 and `confluent_kafka.libversion()`
+reported native librdkafka 2.16.0.
+
+### Oracle CLOB regression
+
+The comparison used Python 3.13.17 on Windows against the same containers. Only the driver
+changed between the two runs. These are separate from the Python 3.15.3 run above.
+
+| Named strings over 4,000 characters | oracledb 4.0.2 | oracledb 26.2.0 |
+| --- | --- | --- |
+| Geometries imported with the earlier `setinputsizes()` approach | 258/258 | 187/258 |
+| Geometries imported with temporary CLOBs | 258/258 | 258/258 |
+| Full verification with temporary CLOBs | 194/194 | 194/194 |
+
+Keep the [temporary CLOB handling](DIFFERENCES.md#a-bind-parameter-over-4000-characters)
+in `invoke_ora_query`, `read_ora_query` and `get_ora_data_reader`. The 71 failures with
+`ORA-01461` occurred with the earlier approach. [lib_grid.py](verify/lib_grid.py) checks
+the bind types at 4,000 and 4,001 characters and all three functions at 32,768 characters.
+Both drivers passed, so this regression gives no reason to pin oracledb to 4.0.2.
+
+### Notebook coverage and open upgrades
+
+The Windows server listed all six notebooks. All six passed format validation. A separate
+test cell checked the project interpreter, the seven shared imports and ODBC driver discovery.
+The demo cells were not executed.
+
+- **Python 3.15 in WSL2** needs a separate pyenv build and package installation on Ubuntu.
+  The Windows run covered 3.15.3. Keep the verified 3.14 line for the Linux setup for now.
+- **The shop** stays on 3.13 until a fresh image has installed all four packages and produced
+  orders, payments and shipments on a newer interpreter.
+
 ### Before changing the Python side
 
 - **Python in WSL2:** pyenv compiles it from source, which takes several minutes, and a pyenv knows
@@ -108,19 +163,18 @@ environment as the Windows verification scripts.
   first.
 - **The photoservice container** gets new packages only when it is created again, not from
   `docker compose restart photoservice`.
-- **oracledb:** `DIFFERENCES.md` has measurements made with 4.0.2 — the damaged CLOB read and the long
-  bind parameter that needs its `CLOB` declaration among them — and those are the numbers to measure
-  again.
+- **oracledb:** repeat the [CLOB checks](#oracle-clob-regression) on a driver change.
+  Keep the historical bulk-load timings in `DIFFERENCES.md` separate from those checks.
 - **psycopg:** `COPY-TEXT-OR-BINARY.md` was measured with 3.3.4, by `measure/copy_text_or_binary.py`.
 - Then run `verify/` in full.
 
 ## How to refresh it
 
-In one session with both repositories open and the lab running, because the server versions are read
-from the containers.
+Open both repositories. Start one stack at a time to read the server versions and check each shop.
 
 1. **Tested.** On Windows: `python --version` and `python -m pip list`; `00_check_host.ps1` prints the
-   package versions as well. Inside WSL2, as the demo user with pyenv on the `PATH`: the same two and
+   package versions as well. Check the kernel's `sys.executable` and compare the imported drivers
+   with the package list. Inside WSL2, as the demo user with pyenv on the `PATH`: the same two and
    `pyenv --version`, then `dpkg-query -W` for what apt installed and `docker version`. From the
    containers: `SERVERPROPERTY('ProductVersion')`, `v$version`, `version()` with
    `postgis_lib_version()`, `db.version()`, `rpk version`, and `pip list` in the photoservice
@@ -128,5 +182,6 @@ from the containers.
 2. **Newest.** endoflife.date for the release lines and their support dates; the registries for the
    image tags — Docker Hub, `mcr.microsoft.com/v2/<repository>/tags/list`, container-registry.oracle.com;
    PyPI for the packages.
-3. Run `verify/` in both repositories, so that *Tested* is true, and change the date at the top.
+3. Run `verify/` on Windows for each stack. Record additional WSL2 checks separately. Update the
+   dates, counts and shared infrastructure section in both files together.
 4. Leave a decision that is not *open* alone, unless its reason has changed.
