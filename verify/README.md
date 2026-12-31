@@ -72,6 +72,13 @@ one of them shows. Nothing else in this folder would ever notice if they broke.
 `remove_mdb_collection` is the tenth for the mirror-image reason: its only caller is the photoservice
 container, so a scenario run exercises it by accident rather than on purpose.
 
+Run `python verify/invoke_verify.py --only lib` to check the Oracle bind regression. Each of
+`invoke_ora_query`, `read_ora_query` and `get_ora_data_reader` sends two 32768-character strings
+in one query against `dual`. Oracle measures the first and returns the second for an exact comparison.
+The caller's dictionary must still contain the original strings. The reader also exposes the bind
+types after execution, so the test can check VARCHAR at 4000 characters and CLOB at 4001 even when
+both values would fit through the query as VARCHAR.
+
 Two things about it worth knowing before changing it:
 
 - **It builds its own fixture rather than using scenario data**, because the properties being checked

@@ -28,17 +28,13 @@ def read_ora_query(
 
         query, params = _prepare_query_and_params(query, parameter_values)
 
-        # A value longer than 4000 characters has to be declared as a CLOB, or Oracle answers
-        # "ORA-01461: can bind a LONG value only for insert into a LONG column". invoke_ora_query
-        # carries the same guard with the same limit.
+        # Since oracledb 26, a string can override a CLOB declared with setinputsizes().
+        # Bind a temporary CLOB and keep the caller's dictionary reusable.
         if isinstance(params, dict):
-            long_parameters = {
-                name: oracledb.DB_TYPE_CLOB
-                for name, value in params.items()
-                if isinstance(value, str) and len(value) > 4000
-            }
-            if long_parameters:
-                cursor.setinputsizes(**long_parameters)
+            params = params.copy()
+            for name, value in params.items():
+                if isinstance(value, str) and len(value) > 4000:
+                    params[name] = connection.createlob(oracledb.DB_TYPE_CLOB, value)
 
         if params is not None:
             cursor.execute(query, params)

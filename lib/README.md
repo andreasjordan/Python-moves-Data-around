@@ -197,12 +197,11 @@ where the parameters are concerned: Oracle's own bind variable syntax **is** `:n
 already uses it passes through untouched and only `@name` has to be renamed. The regex is identical
 in all three files; only the replacement differs.
 
-One thing it does that the other two do not: **a string parameter longer than 4000 characters is
-declared a `CLOB`**, because Oracle otherwise answers `ORA-01461: can bind a LONG value only for
-insert into a LONG column`. `Invoke-OraQuery` has the same guard with the same limit. Note that this
-is the reverse of what `write_ora_table` wants — declaring a `CLOB` there costs 30× — because a value
-bound into a `CLOB` column and a value bound into a function argument are not the same question. See
-`DIFFERENCES.md`.
+For Oracle, **named string parameters longer than 4000 characters** become temporary CLOBs.
+`invoke_ora_query`, `read_ora_query` and `get_ora_data_reader` copy the parameter dictionary and call
+`connection.createlob(oracledb.DB_TYPE_CLOB, value)` for each such string. The caller can reuse the
+original dictionary. Shorter strings, strings of exactly 4000 characters and positional parameters
+pass through unchanged. See `DIFFERENCES.md` for the driver comparison and the separate bulk-load path.
 
 ### `write_ora_table(connection, table, data=None, data_reader=None, data_reader_row_count=None, batch_size=1000, truncate_table=False, commit=True, enable_exception=False)`
 
@@ -241,10 +240,8 @@ cursor is both at once, so it is simply returned.
 The writer that receives it reads it with `fetchmany(batch_size)` and **closes it when it is done** —
 the same ownership as in the sibling, where `Write-SqlTable` disposes the reader it was handed.
 
-`get_ora_data_reader` carries the >4000-character CLOB guard, the same one `invoke_ora_query` and
-`read_ora_query` have and the same one `Get-OraDataReader` has. Without it a long parameter fails with
-`ORA-01460` — measured from about 250000 characters, not from 4001, which is why the entry in
-`DIFFERENCES.md` warns against narrowing the limit to what a quick probe suggests.
+The Oracle reader uses the same 4000-character threshold as `Get-OraDataReader` in PowerShell.
+In the lab, `LENGTH(:big)` exposed an unprotected string bind at 32768 characters with `ORA-01460`.
 
 `parameter_values` works exactly as it does in `invoke_*_query`, and it is **the same function doing the
 work**: each reader imports `_prepare_query_and_params` from its own `invoke_*_query` module rather than

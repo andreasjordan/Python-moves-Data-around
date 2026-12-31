@@ -45,6 +45,7 @@ from connect_sql_instance import connect_sql_instance  # noqa: E402
 from export_ora_table import export_ora_table  # noqa: E402
 from export_pg_table import export_pg_table  # noqa: E402
 from export_sql_table import export_sql_table  # noqa: E402
+from get_ora_data_reader import get_ora_data_reader  # noqa: E402
 from get_ora_table_information import get_ora_table_information  # noqa: E402
 from get_pg_table_information import get_pg_table_information  # noqa: E402
 from get_sql_table_information import get_sql_table_information  # noqa: E402
@@ -122,6 +123,37 @@ def compare_to_fixture(label, rows):
     fact(f"{label}: every value equals the source", not wrong, "; ".join(wrong[:4]) or "20 values")
 
 
+def check_oracle_binds(connection):
+    # LENGTH exposes a VARCHAR bind at 32768 characters. The second bind checks the content too.
+    text = "a" * 32767 + "Z"
+    query = "SELECT LENGTH(:big) AS n, :payload AS payload FROM dual"
+    for function in (invoke_ora_query, read_ora_query, get_ora_data_reader):
+        params = {"big": text, "payload": text}
+        try:
+            result = function(connection=connection, query=query, parameter_values=params, enable_exception=True)
+            if function is get_ora_data_reader:
+                with result as cursor:
+                    length, value = cursor.fetchone()
+            elif function is read_ora_query:
+                row, = result
+                length, value = row["N"], row["PAYLOAD"]
+            else:
+                length, value = result.iloc[0]
+            fact(f"{function.__name__} binds two long strings",
+                 length == len(text) and value == text, f"{length} characters, exact match = {value == text}")
+        except Exception as e:
+            fact(f"{function.__name__} binds two long strings", False, str(e).splitlines()[0])
+        fact(f"{function.__name__} leaves the caller's parameters unchanged",
+             params == {"big": text, "payload": text}, str([type(v).__name__ for v in params.values()]))
+
+    # Both lengths can succeed as VARCHAR. Check the actual types after execute.
+    with get_ora_data_reader(connection=connection, query="SELECT LENGTH(:a), LENGTH(:b) FROM dual",
+                             parameter_values={"a": "x" * 4000, "b": "x" * 4001}, enable_exception=True) as cursor:
+        types = [cursor.bindvars[key].type for key in ("a", "b")]
+        fact("Oracle binds 4000 characters as VARCHAR and 4001 as CLOB",
+             types == [oracledb.DB_TYPE_VARCHAR, oracledb.DB_TYPE_CLOB], str(types))
+
+
 def run_provider(provider, folder):
     label = provider["label"]
     connection = provider["connect"]()
@@ -195,6 +227,9 @@ def run_provider(provider, folder):
         fact(f"{label} read: parameter_values filters to one row",
              len(filtered) == 1 and lower_keys(filtered)[0]["name"] == 'quote\'and"double',
              f"{len(filtered)} rows")
+
+        if label == "Oracle":
+            check_oracle_binds(connection)
 
         # --- export_*_table -----------------------------------------------------------------------
         path = folder / f"{label.lower()}.jsonl"

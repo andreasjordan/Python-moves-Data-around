@@ -837,7 +837,7 @@ because "the grid is full but three parameters are missing" is the kind of gap t
 
 | Parameter | What Python would need | Why not |
 | --- | --- | --- |
-| `-ParameterTypes` | `cursor.setinputsizes` on oracledb and pyodbc; **nothing at all on psycopg**, which infers the type from the Python object and offers no per-parameter override | One cell of the row would stay empty whatever was built, and no demo passes it. `invoke_ora_query` already uses `setinputsizes` internally for the >4000-character CLOB guard, which is the one case that actually came up. |
+| `-ParameterTypes` | `cursor.setinputsizes` on oracledb and pyodbc; **nothing at all on psycopg**, which infers the type from the Python object and offers no per-parameter override | One cell of the row would stay empty whatever was built, and no demo passes it. The Oracle functions create temporary CLOBs for long named strings. |
 | `-QueryTimeout` | three unrelated mechanisms: `Connection.timeout` in pyodbc, `SET statement_timeout` in PostgreSQL, `Connection.call_timeout` in oracledb | All three live on the **connection**, not on the statement, so a per-call parameter would have to set and restore one — a defensive layer around something no demo uses. `invoke_sql_query` carried a commented-out `cursor.timeout` and a `# TODO` saying pyodbc has no timeout of its own; both are gone, because pyodbc *does* have one and it is `Connection.timeout`. |
 | `-Last` | reverse the sort and limit | Only means anything alongside a sort, pymongo has no equivalent, and no demo uses it. |
 
@@ -899,53 +899,49 @@ like any other text, so `_name_of` is two lines with no special case.
 }
 ```
 
-**Python:** `invoke_ora_query` was written without it, because nothing in the StackExchange scenario
-passes a long parameter. The GeoJSON import does: a country geometry serialised as JSON runs from 125
-characters to 1573724, and 190 of the 258 features are over 4000.
+**Python.** In the Geodata demo, 190 of 258 geometries exceed 4000 characters as compact JSON.
+Canada alone takes 1,573,724 characters. The driver has to pass that text to
+`SDO_UTIL.FROM_GEOJSON(:geometry)` as a single argument.
 
-**Evidence** — `countries.geojson` into `SDO_UTIL.FROM_GEOJSON(:geometry)`:
+**What changed in python-oracledb.** With 4.0.2 we could declare the bind with
+`cursor.setinputsizes(geometry=oracledb.DB_TYPE_CLOB)` and pass a Python string. The driver created
+a temporary LOB. The [26.0.0 release notes](https://github.com/oracle/python-oracledb/blob/v26.2.0/doc/src/release_notes.rst?plain=1#L280-L282)
+document the removal of string and byte input for LOB variables in `Var.setvalue()` and recommend
+`Connection.createlob()`.
 
-| | Result |
-| --- | --- |
-| without the guard | **187 of 258 rows**, 71 failures with `ORA-01461: can bind a LONG value only for insert into a LONG column` |
-| with the guard | **258 of 258 rows**, including Canada at 1.5 MB |
+In Thin mode with 26.2.0, assigning a string directly to a CLOB variable raised `DPY-3013`.
+Passing the same string to `execute()` after `setinputsizes()` had a subtler effect. The driver
+replaced the variable and inferred its type from the string. After execution, the geometry entry
+in `cursor.bindvars` showed `DB_TYPE_VARCHAR`. The table below records the insert into Oracle 26ai
+with the same GeoJSON file and Python 3.13.17 on Windows.
 
-**Decision:** the same guard, the same limit — declare any string parameter longer than 4000
-characters as `oracledb.DB_TYPE_CLOB` via `setinputsizes`. It is in **all three Oracle functions that
-bind parameters**: `invoke_ora_query`, `read_ora_query` and `get_ora_data_reader`, matching
-`Invoke-OraQuery`, `Read-OraQuery` and `Get-OraDataReader`. Three inline copies rather than a shared
-helper, which is what the sibling does too.
-
-**The part worth pausing on:** this is the exact opposite of the Oracle bulk-load decision above. There,
-declaring a CLOB column costs 30× and is avoided; here, declaring it is the only way the value arrives
-at all. The difference is where the value is going — `executemany` into a `CLOB` *column* works
-undeclared, while a single `execute` binding into a *function argument* does not, because oracledb
-sends it as a LONG and Oracle only accepts a LONG bind for a LONG column.
-
-**Why it matters:** the failure is loud, but it is also partial — 187 rows landed and looked fine.
-
-**A correction to the threshold, measured when `get_ora_data_reader` was the last function still missing
-the guard.** The 4000 limit comes from the sibling and is the right place to put it, but **oracledb in
-thin mode does not fail at 4001** and it does not raise `ORA-01461` either. Unguarded, with the value
-bound into `SDO_UTIL.FROM_GEOJSON(:geometry)` and into a plain `LENGTH(:big)`:
-
-| Parameter length | Unguarded | Guarded |
+| Bind passed to the geometry function | oracledb 4.0.2 | oracledb 26.2.0 |
 | --- | --- | --- |
-| 4001 | OK | OK |
-| 25000 | OK | OK |
-| 255306 | **`ORA-01460: unimplemented or unreasonable conversion requested`** | OK |
-| 1276416 | **`ORA-01460`** | OK |
+| String after declaring CLOB with `setinputsizes()` | 258/258 | 187/258, 71 failures with `ORA-01461` |
+| Temporary CLOB for each string over 4000 characters | 258/258 | 258/258 |
 
-So the error is `ORA-01460` rather than the `ORA-01461` the .NET provider raises, and it starts somewhere
-between 25000 and 255306 characters rather than at 4000. **Do not narrow the guard to that measured
-range** — where exactly thin mode gives up is not established, the 4000 boundary is the documented one
-for a `VARCHAR2` bind, and 190 of the 258 GeoJSON features are over it. The point of writing this down is
-that a check built around `ORA-01461` at 4001 characters would find nothing and read as green.
+**Decision.** Keep the PowerShell threshold in `invoke_ora_query`, `read_ora_query` and
+`get_ora_data_reader`. Each copies the named parameters before replacing long strings, so the
+caller can reuse the original dictionary. The same code works with both driver versions.
 
-**Measured again on Oracle 26ai, with more lengths** (2026-12-05, oracledb 4.0.2, into `LENGTH(:big)`):
-unguarded it is OK up to **32767** characters and answers `ORA-01460` from **32768**; guarded it is OK
-at every length up to 1276416. So the range has an edge on this release, and the advice does not change
-— the guard stays at 4000.
+```python
+if isinstance(params, dict):
+    params = params.copy()
+    for name, value in params.items():
+        if isinstance(value, str) and len(value) > 4000:
+            params[name] = connection.createlob(oracledb.DB_TYPE_CLOB, value)
+```
+
+Positional binds retain their previous behavior. The separate bulk path uses `executemany()`
+to load a CLOB column. Declaring the whole column as CLOB there cost about 30 times as much
+in the earlier bulk-load measurement.
+
+**Why test two boundaries?** All 71 rejected geometries exceeded 32767 characters. In a plain
+`SELECT LENGTH(:big) FROM dual`, the unprotected bind worked at 32767 and raised `ORA-01460`
+at 32768. The SQL expression matters. The 4000-character threshold is a library decision.
+`verify/lib_grid.py` checks the actual bind types at 4000 and 4001 and exercises all three
+functions with 32768-character strings. The earlier 4.0.2 probe succeeded with protected binds
+up to 1276416 characters.
 
 **Caution, from the time the lab ran Express Edition 21c:** the obvious probe,
 `SDO_UTIL.TO_WKTGEOMETRY(...)`, was **non-deterministic** there — see *The Oracle round trip that was
