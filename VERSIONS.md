@@ -73,32 +73,33 @@ one WSL2 and are compared side by side, so refresh it in a session that has both
 
 | What | Set in | Tested | Newest in line | Newest | Decision |
 | --- | --- | --- | --- | --- | --- |
-| Python on Windows | yours; `00_check_host.ps1` asks for any 3.x | 3.14.6 | 3.14.10 | 3.15.2 | open |
-| Python in WSL2 | pinned, `02_wsl2_setup.sh`, compiled by pyenv | 3.14.6 | 3.14.10 | 3.15.2 | open |
-| pyenv | first install, `02_wsl2_setup.sh` | 2.8.4 | 2.8.15 | 2.8.15 | open |
-| Python in the photoservice container | pinned to the minor, `python:3.13-slim`; the patch moves when the image is pulled again | 3.13.15 | 3.13.18 | 3.15.2 | open |
-| pip | yours on Windows; upgraded by every run of `03_python_setup.sh` in WSL2 | 26.1.2 on Windows, 26.2.1 in WSL2 | 26.3 | 26.3 | moves with the next setup run in WSL2 |
-| Microsoft ODBC Driver 18 for SQL Server | with apt in WSL2, `02_wsl2_setup.sh`; yours on Windows | 18.6.2.1 on both | 18.7.2.1 | 18.7.2.1 | moves with the next setup run in WSL2; open on Windows |
-| ruff | yours; the static check in `AGENTS.md`, not installed by the setup | 0.16.3 | 0.17.6 | 0.17.6 | open |
+| Python on Windows | yours; `00_check_host.ps1` asks for any 3.x | 3.15.3 | 3.15.3 | the same | checked 2026-12-31 in the project virtual environment |
+| Python in WSL2 | pinned, `02_wsl2_setup.sh`, compiled by pyenv | 3.14.11 | 3.14.11 | 3.15.3 | updated within 3.14 on 2026-12-31 |
+| pyenv | first install, `02_wsl2_setup.sh` | 2.9.1 | 2.9.1 | the same | installed 2026-12-31 alongside PowerShell in Ubuntu 24.04 |
+| Python in the photoservice container | pinned to the minor, `python:3.13-slim`; the patch moves when the image is pulled again | 3.13.18 | 3.13.18 | 3.15.3 | stay on 3.13, checked 2026-12-31 |
+| pip | yours on Windows; upgraded by every run of `03_python_setup.sh` in WSL2 | 26.3 on Windows, 26.3.1 in WSL2 | 26.3.1 | the same | checked 2026-12-31 |
+| Microsoft ODBC Driver 18 for SQL Server | with apt in WSL2, `02_wsl2_setup.sh`; yours on Windows | 18.7.1.1 on Windows, 18.7.2.1 in WSL2 | 18.7.1.1 on Windows, 18.7.2.1 on Linux | the same | checked 2026-12-31 |
+| ruff | yours; the static check in `AGENTS.md`, not installed by the setup | 0.17.8 | 0.17.8 | the same | checked 2026-12-31 |
 
 Nothing in `requirements.txt` is pinned, and that is deliberate — `DIFFERENCES.md` has the decision.
 So for the packages *Tested* is the column that says something, and it differs between the three
 places they are installed. On Windows they are yours, from `requirements-windows.txt`. In WSL2,
 `03_python_setup.sh` installs them once and does not upgrade them. The photoservice container installs
 its own four from the `command:` in `docker/docker-compose.yaml`, on every start but without
-`--upgrade`, so it keeps what it got when the container was created — on 2026-12-05, which is why the
-shop runs newer drivers than the notebooks.
+`--upgrade`, so it keeps what it got when the container was created. The table below records
+the versions found on 2026-12-31. The Windows notebook kernel used the same Python 3.15.3
+environment as the Windows verification scripts.
 
 | Package | Windows | WSL2 | photoservice container | Newest | Decision |
 | --- | --- | --- | --- | --- | --- |
-| pandas | 3.0.3 | 3.0.5 | 3.1.2 | 3.1.2 | open |
-| openpyxl | 3.1.5 | 3.1.5 | — | 3.1.5 | stays: the newest |
-| pyodbc | 5.3.0 | 5.3.0 | — | 5.5.0 | open |
-| psycopg | 3.3.4 | 3.3.4 | 3.3.9 | 3.3.9 | open |
-| oracledb | 4.0.2 | 4.0.2 | — | 26.2.0 | open; the release after 4.0.2 is numbered 26.0.0 |
-| pymongo | 4.17.0 | 4.17.0 | 4.20.2 | 4.20.2 | open |
-| confluent-kafka | 2.15.0 | 2.15.0 | 2.16.2 | 2.16.2 | open |
-| notebook | 7.6.0 | — | — | 7.6.6 | open |
+| pandas | 3.1.2 | 3.1.2 | 3.1.2 | 3.1.2 | stays |
+| openpyxl | 3.1.5 | 3.1.5 | — | 3.1.5 | stays |
+| pyodbc | 5.5.0 | 5.5.0 | — | 5.5.0 | stays |
+| psycopg | 3.3.11 | 3.3.11 | 3.3.11 | 3.3.11 | stays |
+| oracledb | 26.2.0 | 26.2.0 | — | 26.2.0 | stays |
+| pymongo | 4.20.3 | 4.20.3 | 4.20.3 | 4.20.3 | stays |
+| confluent-kafka | 2.16.2 | 2.16.2 | 2.16.2 | 2.16.2 | stays |
+| notebook | 7.7.0 | — | — | 7.7.0 | stays |
 
 ### Before changing the Python side
 

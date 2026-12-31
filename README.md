@@ -21,9 +21,8 @@ like, and `01_setup.ps1` runs it first anyway:
 .\00_check_host.ps1
 ```
 
-**1. Python on Windows.** I have installed Python 3.14.6 on my Windows 11 system, without using
-virtual environments. I will later use and document a cleaner setup. The notebooks run on this
-interpreter, not the one in WSL2, which is why it has to be right.
+**1. Python on Windows.** The notebooks run on Windows. Use the same interpreter for installing
+packages, running the setup and starting Jupyter. The Windows checks passed with Python 3.15.3.
 
 **2. The packages.**
 
@@ -32,7 +31,8 @@ python -m pip install -r requirements-windows.txt
 ```
 
 `requirements.txt` is the list both sides share; `requirements-windows.txt` includes it and adds
-`notebook`, which only Windows needs. Nothing is pinned and there is no virtual environment.
+`notebook`, which only Windows needs. The packages are unpinned. The setup uses the Python on
+your PATH. If you use a virtual environment, activate it in each new terminal first.
 
 **3. The "SQL Server ODBC driver".** pip cannot install this one:
 - https://learn.microsoft.com/sql/connect/odbc/
@@ -281,7 +281,7 @@ for most of them, and finishes on the Windows side:
 | Step | Runs as | What it does |
 | --- | --- | --- |
 | `00_check_host.ps1` | you, on Windows | Checks that this machine has Python, the packages, the ODBC driver and a WSL2 distribution, and stops with a list if it has not. Installs nothing. First, because it is the only step that costs nothing when it fails |
-| `02_wsl2_setup.sh` | root, in WSL2 | Microsoft ODBC Driver 18, Docker, 7-Zip, and pyenv with Python 3.14.6 |
+| `02_wsl2_setup.sh` | root, in WSL2 | Microsoft ODBC Driver 18, Docker, 7-Zip, and pyenv with Python 3.14.11 |
 | `03_python_setup.sh` | you, in WSL2 | `pip install -r requirements.txt` |
 | `04_docker_compose.sh` | root, in WSL2 | Waits for the docker daemon, starts the containers, and waits until SQL Server, PostgreSQL, MongoDB and Oracle have created the demo databases |
 | `05_sample_data_setup.py` | you, in WSL2 | Creates the Excel files from `sample.json` and downloads the StackExchange and Geodata samples. A download is skipped when its files are already there; `--force` fetches them again |
@@ -316,6 +316,9 @@ minute if you want to look into it.
 
 Python is installed with pyenv, which compiles it from source, so step 2 takes several minutes. It is
 installed for your user account and not for root, which is why the later steps do not use `--user root`.
+The setup reuses an existing pyenv installation. If it reports `definition not found` for the
+requested Python version, run `pyenv update` as your regular user in Ubuntu and rerun the setup.
+Use `pyenv versions` to see which interpreter is active. The previous installation remains available.
 
 The whole run takes about seven minutes - measured at 7:51 and 7:09 on two runs into a WSL2 that the
 sibling repository had already set up, so docker, 7-Zip and the two large database images were there

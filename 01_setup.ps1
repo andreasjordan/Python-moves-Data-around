@@ -63,7 +63,7 @@ wsl --cd $PSScriptRoot --user root ./04_docker_compose.sh
 if ($LASTEXITCODE -ne 0) { throw 'failure in 04_docker_compose.sh'}
 
 # Create sample data
-# "bash -l" is needed so that pyenv is on the PATH and "python" is the 3.14.6 from 02_wsl2_setup.sh
+# "bash -l" is needed so that pyenv is on the PATH and "python" is the version selected by 02_wsl2_setup.sh
 Write-Step -Message 'Creating and downloading the sample data' -Duration 'seconds when it is already there, a few minutes on a fresh clone'
 wsl --cd $PSScriptRoot bash -lc 'python ./05_sample_data_setup.py'
 if ($LASTEXITCODE -ne 0) { throw 'failure in 05_sample_data_setup.py'}

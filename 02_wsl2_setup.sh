@@ -103,9 +103,11 @@ apt_get install make build-essential libssl-dev zlib1g-dev libbz2-dev libreadlin
 # pyenv's own output is left alone. The installer clones four git repositories and that is about
 # thirty lines - but git writes its progress to stderr, so the redirect used for apt would not
 # have silenced it anyway, and discarding stderr is the one thing this file does not do.
-step "Installing pyenv and Python 3.14.6, which is compiled from source"
-sudo -u "$SETUP_USER" -H bash <<'EOF'
+PYTHON_VERSION=3.14.11
+step "Installing pyenv and Python $PYTHON_VERSION, which is compiled from source"
+sudo -u "$SETUP_USER" -H bash -s -- "$PYTHON_VERSION" <<'EOF'
 set -e
+python_version="$1"
 
 export PYENV_ROOT="$HOME/.pyenv"
 export PATH="$PYENV_ROOT/bin:$PATH"
@@ -125,8 +127,8 @@ fi
 
 eval "$(pyenv init -)"
 
-pyenv install -s 3.14.6
-pyenv global 3.14.6
+pyenv install -s "$python_version"
+pyenv global "$python_version"
 
 python --version
 EOF
