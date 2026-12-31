@@ -55,10 +55,12 @@ from import_sql_table import import_sql_table  # noqa: E402
 from invoke_ora_query import invoke_ora_query  # noqa: E402
 from invoke_pg_query import invoke_pg_query  # noqa: E402
 from invoke_sql_query import invoke_sql_query  # noqa: E402
+from read_mdb_collection import read_mdb_collection  # noqa: E402
 from read_ora_query import read_ora_query  # noqa: E402
 from read_pg_query import read_pg_query  # noqa: E402
 from read_sql_query import read_sql_query  # noqa: E402
 from remove_mdb_collection import remove_mdb_collection  # noqa: E402
+from write_mdb_collection import write_mdb_collection  # noqa: E402
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--report-path")
@@ -393,8 +395,33 @@ line("--- MongoDB ---")
 mdb = connect_mdb_instance(instance="127.0.0.1", database="stackexchange", username="stackexchange",
                            password="Passw0rd!", enable_exception=True)
 try:
-    mdb.drop_collection(COLLECTION)
-    mdb[COLLECTION].insert_many([{"_id": i, "n": f"document {i}"} for i in range(1, 8)])
+    write_mdb_collection(mdb, COLLECTION, [{"_id": -1}], truncate_collection=True, enable_exception=True)
+    before = read_mdb_collection(mdb, COLLECTION, as_type="dict", enable_exception=True)
+    fact("MongoDB: old document exists before truncate", before == [{"_id": -1}])
+
+    instant = datetime.datetime(2026, 8, 16, 23, 59, 59, 987000,
+                                tzinfo=datetime.timezone(datetime.timedelta(hours=2)))
+    source = [
+        {"_id": i, "n": f"Grüße 東京 {i}", "amount": i + 0.25, "active": i % 2 == 0,
+         "missing": None, "stamp": instant + datetime.timedelta(milliseconds=i), "nested": {"values": [i, -i]}}
+        for i in range(1, 8)
+    ]
+    write_mdb_collection(mdb, COLLECTION, source, batch_size=3, truncate_collection=True, enable_exception=True)
+    stored = read_mdb_collection(mdb, COLLECTION, sort={"_id": 1}, as_type="dict", enable_exception=True)
+    fact("MongoDB: truncate replaced the old document", len(stored) == 7 and all(row["_id"] != -1 for row in stored))
+
+    fields = ("_id", "n", "amount", "active", "missing")
+    fact("MongoDB: IDs, Unicode text, numbers, booleans and null match",
+         [[row.get(k) for k in fields] for row in stored] == [[row[k] for k in fields] for row in source])
+    # True equals 1 in Python. Compare types separately and require the null field to exist.
+    fact("MongoDB: scalar types and explicit null field survive",
+         len(stored) == 7 and all(k in row and type(row[k]) is type(source[0][k]) for row in stored for k in fields))
+    fact("MongoDB: nested arrays keep both elements in order",
+         [row.get("nested") for row in stored] == [row["nested"] for row in source])
+    # PyMongo returns naive UTC by default. Use a non-zero offset on input to exercise conversion.
+    fact("MongoDB: UTC timestamps retain milliseconds",
+         [row.get("stamp") for row in stored] ==
+         [row["stamp"].astimezone(datetime.UTC).replace(tzinfo=None) for row in source])
 
     # The precondition matters more here than anywhere else in this file: "the collection is gone"
     # is trivially true of a collection that was never created.

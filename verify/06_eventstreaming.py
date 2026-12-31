@@ -5,7 +5,7 @@ It also covers the two defects found on 2026-08-16, because both were invisible 
 existed at the time: the topic must hold one application generation, and the timestamps on it must be
 whole milliseconds.
 
-Needs SQL Server, PostgreSQL, Redpanda and the photoservice container running.
+Needs SQL Server, PostgreSQL, MongoDB, Redpanda and the photoservice container running.
 
 IT STOPS THE SHOP AND STARTS IT AGAIN. Freezing the source is the only way to compare a replay
 against PostgreSQL without the two moving apart underneath - and starting it again truncates its
@@ -14,6 +14,7 @@ tables and empties the topic, so scenarios 4 and 6 need their usual two minutes 
 
 import argparse
 import subprocess
+import time
 import uuid
 from datetime import datetime
 
@@ -27,11 +28,13 @@ root = add_repository_paths()
 
 from connect_kfk_consumer import connect_kfk_consumer  # noqa: E402
 from connect_kfk_producer import connect_kfk_producer  # noqa: E402
+from connect_mdb_instance import connect_mdb_instance  # noqa: E402
 from connect_pg_instance import connect_pg_instance  # noqa: E402
 from connect_sql_instance import connect_sql_instance  # noqa: E402
 from invoke_pg_query import invoke_pg_query  # noqa: E402
 from invoke_sql_query import invoke_sql_query  # noqa: E402
 from read_kfk_topic import read_kfk_topic  # noqa: E402
+from read_mdb_collection import read_mdb_collection  # noqa: E402
 from remove_kfk_topic import remove_kfk_topic  # noqa: E402
 from write_kfk_topic import write_kfk_topic  # noqa: E402
 from write_sql_table import write_sql_table  # noqa: E402
@@ -147,10 +150,78 @@ pg_connection = connect_pg_instance(instance="127.0.0.1", database="photoservice
                                     username="photoservice", password="Passw0rd!",
                                     enable_exception=True)
 
-line("      stopping the shop so that the topic and PostgreSQL stop moving apart")
-compose("stop", "photoservice")
+# A stop just after COMMIT can lose the last Kafka event and MongoDB document.
+# Let the single shop loop finish publishing, then catch it at its next write.
+line("      waiting for the shop to finish publishing before stopping it")
+with pg_connection.transaction(), pg_connection.cursor() as gate:
+    gate.execute("SET LOCAL lock_timeout = '10s'")
+    gate.execute("LOCK TABLE customer, order_header IN SHARE MODE")
+    deadline = time.monotonic() + 15
+    while True:
+        gate.execute("""
+SELECT EXISTS (
+    SELECT 1 FROM pg_locks
+    WHERE NOT granted AND mode = 'RowExclusiveLock'
+      AND relation IN ('customer'::regclass, 'order_header'::regclass)
+      AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+) AS waiting
+""")
+        if gate.fetchone()[0]:
+            break
+        if time.monotonic() > deadline:
+            raise TimeoutError("No shop write reached the PostgreSQL lock within 15 seconds")
+        time.sleep(0.1)
+    compose("stop", "photoservice")
 
 try:
+    # The shop writes a nested document after committing each order. Compare by ID
+    # because PostgreSQL does not promise the order in which the photos are returned.
+    source = invoke_pg_query(connection=pg_connection, as_type="dict", enable_exception=True, query="""
+SELECT h.id, h.created_at, h.customer_id, c.firstname, c.surname, c.email, c.city,
+       d.photo_id, p.name, d.quantity, p.price AS unit_price, d.price AS line_price
+FROM order_header h
+LEFT JOIN customer c ON c.id = h.customer_id
+LEFT JOIN order_detail d ON d.order_id = h.id
+LEFT JOIN photo p ON p.id = d.photo_id
+ORDER BY h.id, d.photo_id
+""")
+    groups = {}
+    for item in source:
+        groups.setdefault(item["id"], []).append(item)
+    mdb = connect_mdb_instance(instance="127.0.0.1", database="photoservice", username="photoservice",
+                               password="Passw0rd!", enable_exception=True)
+    try:
+        orders = read_mdb_collection(mdb, "Orders", sort={"OrderId": 1}, as_type="dict", enable_exception=True)
+    finally:
+        mdb.client.close()
+    same_ids = bool(groups) and [order["OrderId"] for order in orders] == sorted(groups)
+    fact("MongoDB: order IDs match PostgreSQL exactly once", same_ids,
+         f"{len(orders)} documents, {len(groups)} orders")
+    bad_headers = bad_photos = bad_prices = 0
+    for order in orders:
+        items = groups.get(order["OrderId"])
+        if not items:
+            continue
+        header = items[0]
+        customer = {"CustomerId": header["customer_id"], "FirstName": header["firstname"],
+                    "SurName": header["surname"], "City": header["city"], "EMail": header["email"]}
+        # The shop gives both drivers the same naive wall time. PyMongo reads it back as naive UTC.
+        if order["Customer"] != customer or order["CreatedAt"] != header["created_at"]:
+            bad_headers += 1
+        photos = [{"Quantity": row["quantity"],
+                   "Photo": {"PhotoId": row["photo_id"], "Name": row["name"], "Price": float(row["unit_price"])}}
+                  for row in items]
+        if sorted(order["Photos"], key=lambda entry: entry["Photo"]["PhotoId"]) != photos:
+            bad_photos += 1
+        if order["Price"] != float(sum(row["line_price"] for row in items)):
+            bad_prices += 1
+    fact("MongoDB: customer and creation time match PostgreSQL", same_ids and not bad_headers,
+         f"{bad_headers} differences")
+    fact("MongoDB: photos, quantities and unit prices match PostgreSQL", same_ids and not bad_photos,
+         f"{bad_photos} orders differ across {len(source)} lines")
+    fact("MongoDB: order totals match PostgreSQL line sums", same_ids and not bad_prices,
+         f"{bad_prices} differences")
+
     ###########################################################################
     # The outbox, which is scenario 6's first section
     ###########################################################################

@@ -53,8 +53,8 @@ exits. `--report-path` writes with `buffering=1`, which matters when a run is wa
 | `03_geodata.py` | 258 distinctly named features, PostGIS 258/258 with 0 invalid, Oracle 258/258 back as WKT with every coordinate equal to what was sent | About a minute. Includes a large Oracle bind for Canada. |
 | `04_photoservice.py` | 24 images, 43.5 MB, byte-identical by MD5 and length; the transfer's first pass carrying the backlog | Needs the shop running. |
 | `05_projectstatus.py` | 9 rows → 8 after the heading → 4 rejected for 4 named reasons → 5 land after the colour retry → 3 handed back | Seconds. The only fully deterministic scenario. |
-| `06_eventstreaming.py` | The five `kfk` functions, `auto.offset.reset` three ways, one application generation on the topic, whole-millisecond timestamps, and the replay compared to PostgreSQL column by column | **Stops and starts the shop** — see below. |
-| `lib_grid.py` | The ten `lib/` functions no scenario reaches: `read_*_query`, `export_*_table`, `get_*_table_information` and `remove_mdb_collection` | **Not numbered**, and not a scenario — see below. Seconds. Builds its own five-row fixture. |
+| `06_eventstreaming.py` | The five `kfk` functions, `auto.offset.reset` three ways, one application generation on the topic, whole-millisecond timestamps, and both the replay and [MongoDB orders](#mongodb-checks) compared to PostgreSQL | **Stops and starts the shop** — see below. |
+| `lib_grid.py` | The ten `lib/` functions no scenario reaches: `read_*_query`, `export_*_table`, `get_*_table_information` and `remove_mdb_collection` | **Not numbered**, and not a scenario — see below. Seconds. Builds its own five-row fixture and checks a [MongoDB round trip](#mongodb-checks). |
 
 **Geodata.** The source can change formatting between downloads. The check reads `countries.geojson`
 as a GeoJSON FeatureCollection and expects 258 Features with 258 distinct, nonblank names. Each
@@ -115,6 +115,29 @@ exactly this.
 `03_geodata.py` printed how many of the 258 rows `SDO_UTIL.TO_WKTGEOMETRY` failed for — a different
 subset in every session — and asserted only that the failure was not total. On Oracle 26ai none fail,
 so the read-back is asserted now, down to every coordinate. `DIFFERENCES.md` has the numbers of both.
+
+## MongoDB checks
+
+- [lib_grid.py](lib_grid.py) uses the `stackexchange` account. It reads a marker back
+  before replacing the collection with seven documents through the library. It checks the
+  IDs, Unicode text, numbers, booleans, an explicit null, an ordered array inside a nested
+  document and UTC timestamps with milliseconds. The drop checks run on the same collection.
+- [06_eventstreaming.py](06_eventstreaming.py) reads `photoservice.Orders` with the
+  `photoservice` account while the shop is stopped for the replay. Every PostgreSQL order
+  must have exactly one document. The check compares the customer, creation time, photos
+  by ID, names, quantities and unit prices. The total must equal the sum of the line prices
+  in PostgreSQL. MongoDB generates its own `_id`, so the comparison uses `OrderId`.
+
+The shop passes the same naive timestamp to both drivers. PyMongo treats it as UTC,
+so this comparison checks the stored clock values. The separate library check supplies
+an explicit offset and checks the corresponding UTC instant.
+
+The shop commits in PostgreSQL before publishing to Kafka and writing to MongoDB.
+Stopping it between those steps can leave one order missing from both comparisons.
+The test holds a PostgreSQL `SHARE` lock on `customer` and `order_header` until the shop
+stops. Reads can continue. The single shop loop finishes publishing and blocks on its
+next write. The test waits up to 15 seconds for that blocked write before asking Compose
+to stop the shop. Run this check with the shop as the only writer to these tables.
 
 ## What they change
 
