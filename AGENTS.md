@@ -324,8 +324,8 @@ Two practical notes for an agent that needs the data present:
   never reached. With `--force`, or on a fresh clone, it is.
 - A download that is cut off cannot leave a truncated file behind. `download()` writes to `<name>.part`,
   compares the size against `Content-Length` — all four hosts send it — and renames only then.
-  `countries.geojson` should be **14643643 bytes / 258 features**, which is the quickest way to confirm
-  the file by hand.
+  `countries.geojson` covers the world and usually takes about 14.6 MB. The download can change size.
+  Use `verify/03_geodata.py` to check the features and the large geometry used for the Oracle bind.
 
 ## Demo notebooks are stepped through, never run
 
@@ -722,7 +722,7 @@ shipped functions and agreed on every one:
 | `Users.xml` | 12220 rows; **12179** carry real milliseconds in `LastAccessDate`, while **all 12220** `CreationDate` values end in `.000` — which is why that column alone proves nothing |
 | StackExchange import | 0 of 12220 differ on either timestamp column, on SQL Server, PostgreSQL and Oracle, **with no tolerance** |
 | Timesheets | **94** rows from the three `Department*.xlsx`, 3 departments, 4 people — the same 94 as the sibling, although `-DataOnly` there and `dropna` here keep different intermediate counts |
-| `countries.geojson` | 14643643 bytes, **258** features; PostGIS converts 258/258 with 0 invalid |
+| `countries.geojson` | A FeatureCollection of **258** distinctly named features with Polygon or MultiPolygon coordinates. Canada's geometry exceeds **1,000,000 characters** as compact JSON. PostGIS converts 258/258 with 0 invalid. |
 | Oracle `TO_WKTGEOMETRY` | **258 of 258** come back as WKT, and all **1096944** numbers in them equal the numbers that were sent. On Express Edition 21c the same call failed with `ORA-13199` for 8 to 77 of the rows, a different set in every session; `DIFFERENCES.md` has that investigation. If a failure count ever shows up again, ask first which image is running |
 | ProjectStatus | 9 rows after `dropna`, **8** after the `NEW PROJECTS:` heading is skipped, 4 rejected for 4 distinct reasons (`Late july 2026` in a `DATETIME2`, a 79-character `Status` against a `VARCHAR(50)`, `DarkRed` against the `Color` CHECK constraint, and `unknown` in an `INT`), 5 land after the colour retry, 3 handed back |
 | PhotoService photos | **24** images, **43.5 MB**, byte-identical by MD5 and length — and check they are not `None` first, because the `photo` rows exist with a `NULL` image until scenario 4's first section loads them |

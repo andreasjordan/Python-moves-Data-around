@@ -1,6 +1,5 @@
-"""Reproduces the Geodata numbers from AGENTS.md: countries.geojson is 14643643 bytes with 258
-features, PostGIS converts 258 of 258 with 0 invalid, and Oracle hands all 258 back as WKT with
-every coordinate that went in.
+"""Check the 258 features in countries.geojson and the large geometry used for the Oracle bind.
+PostGIS converts all 258 with 0 invalid, and Oracle returns every coordinate as WKT.
 
 The Oracle read-back was printed and not asserted for as long as the lab ran Express Edition 21c:
 its SDO_UTIL.TO_WKTGEOMETRY failed with ORA-13199 for a different subset of the same rows in every
@@ -93,13 +92,36 @@ finally:
 ###############################################################################
 
 geojson_path = root / "data" / "geodata" / "countries.geojson"
-size = geojson_path.stat().st_size
-fact("countries.geojson is 14643643 bytes", size == 14643643, f"{size} bytes")
-
 geojson = json.loads(geojson_path.read_text(encoding="utf-8"))
+fact("countries.geojson is a FeatureCollection",
+     geojson.get("type") == "FeatureCollection", geojson.get("type"))
+
 features = geojson["features"]
 fact("countries.geojson holds 258 features, the whole world and not only the EU",
      len(features) == 258, f"{len(features)} features")
+
+names = set()
+incomplete = 0
+canada_json = ""
+for feature in features:
+    name = feature["properties"].get("name")
+    if name and name.strip():
+        names.add(name.casefold())
+
+    geometry = feature.get("geometry") or {}
+    if (feature.get("type") != "Feature" or geometry.get("type") not in ("Polygon", "MultiPolygon")
+            or not geometry.get("coordinates")):
+        incomplete += 1
+
+    # Keep the large Oracle bind in the demo even when the source file changes.
+    if name == "Canada":
+        canada_json = json.dumps(geometry, separators=(",", ":"))
+
+fact("all 258 features have distinct names", len(names) == 258, f"{len(names)} distinct names")
+fact("every feature has a polygon geometry with coordinates",
+     incomplete == 0, f"{incomplete} incomplete features")
+fact("Canada has a geometry larger than one million characters",
+     len(canada_json) > 1_000_000, f"{len(canada_json)} characters")
 
 ###############################################################################
 # PostGIS: 258 of 258, 0 invalid

@@ -50,11 +50,17 @@ exits. `--report-path` writes with `buffering=1`, which matters when a run is wa
 | --- | --- | --- |
 | `01_timesheets.py` | 94 rows from three `Department*.xlsx`, 3 departments, 4 people | Seconds. SQL Server only. |
 | `02_stackexchange.py` | `Users.xml` 12220 rows, 12179 with real milliseconds, 0 of 12220 differing on either timestamp column on all three providers with no tolerance | Half a minute. Also covers `column_map` through Badges. |
-| `03_geodata.py` | `countries.geojson` 14643643 bytes / 258 features, PostGIS 258/258 with 0 invalid, Oracle 258/258 back as WKT with every coordinate equal to what was sent | About a minute. |
+| `03_geodata.py` | 258 distinctly named features, PostGIS 258/258 with 0 invalid, Oracle 258/258 back as WKT with every coordinate equal to what was sent | About a minute. Includes a large Oracle bind for Canada. |
 | `04_photoservice.py` | 24 images, 43.5 MB, byte-identical by MD5 and length; the transfer's first pass carrying the backlog | Needs the shop running. |
 | `05_projectstatus.py` | 9 rows → 8 after the heading → 4 rejected for 4 named reasons → 5 land after the colour retry → 3 handed back | Seconds. The only fully deterministic scenario. |
 | `06_eventstreaming.py` | The five `kfk` functions, `auto.offset.reset` three ways, one application generation on the topic, whole-millisecond timestamps, and the replay compared to PostgreSQL column by column | **Stops and starts the shop** — see below. |
 | `lib_grid.py` | The ten `lib/` functions no scenario reaches: `read_*_query`, `export_*_table`, `get_*_table_information` and `remove_mdb_collection` | **Not numbered**, and not a scenario — see below. Seconds. Builds its own five-row fixture. |
+
+**Geodata.** The source can change formatting between downloads. The check reads `countries.geojson`
+as a GeoJSON FeatureCollection and expects 258 Features with 258 distinct, nonblank names. Each
+geometry must be a Polygon or MultiPolygon with a nonempty coordinates array. A different set of
+258 distinct names can still pass. Canada's geometry must exceed 1,000,000 characters when serialized
+with `json.dumps(geometry, separators=(",", ":"))` so the demo still sends a large parameter to Oracle.
 
 **`lib_grid.py` is the one file here that is not a scenario, and the missing number says so.** Every
 other script pairs with a `demo/NN_<name>.ipynb`; a `07_` would promise a seventh notebook that does not
